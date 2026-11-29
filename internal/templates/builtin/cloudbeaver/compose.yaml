@@ -1,0 +1,10 @@
+services:
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:${VERSION:-26.2.5}
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8978}:8978"
+    volumes:
+      - workspace:/opt/cloudbeaver/workspace
+volumes:
+  workspace:

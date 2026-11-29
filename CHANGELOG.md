@@ -14,6 +14,7 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   in its own namespace. Creating (pull, build, load, new volume, network or stack) needs one
   namespace. The Events page drops its own "All namespaces" switch. The list API accepts
   `namespace=*` for images, volumes, networks and stacks, and their items carry `namespace`.
+- CloudBeaver template: web database manager from DBeaver.
 - Image builds guide ([docs/image-builds.md](docs/image-builds.md)): setting up BuildKit, the
   build dialog, logs and troubleshooting. The Build dialog links to it.
 
