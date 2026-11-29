@@ -1,0 +1,9 @@
+{
+  "name": "CloudBeaver",
+  "description": "Web database manager from DBeaver for PostgreSQL, MySQL, ClickHouse, SQLite and more. The first visit opens the setup wizard for the administrator account.",
+  "categories": [
+    "database",
+    "tools"
+  ],
+  "documentation": "https://dbeaver.com/docs/cloudbeaver/Run-Docker-Container/"
+}
