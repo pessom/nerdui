@@ -43,6 +43,7 @@ import { RouterAnchor } from "../../components/RouterAnchor";
 import { Time } from "../../components/Time";
 import { UpdateBadgeFor } from "../updates/UpdateBadge";
 import { ColumnsMenu } from "../preferences/ColumnsMenu";
+import { StackLink } from "./StackLink";
 import { useHiddenColumns } from "../preferences/useHiddenColumns";
 import { BulkActions, RowActions, type TableActions } from "./ContainerActions";
 import { useActionRequests } from "./useActionRequests";
@@ -71,6 +72,7 @@ const col = createColumnHelper<typeof features, Container>();
 
 /** Columns a user can hide (#90); the name always shows. */
 const hideable = [
+  { id: "stack", label: "Stack (when not grouped)" },
   { id: "state", label: "State" },
   { id: "status", label: "Status" },
   { id: "image", label: "Image" },
@@ -106,6 +108,18 @@ const columns = col.columns([
           )}
         </Group>
       );
+    },
+  }),
+  // The stack of a container when grouping is off; grouped, the group header links it (#290).
+  col.accessor((c) => c.compose?.project ?? "", {
+    id: "stack",
+    header: "Stack",
+    sortFn: "alphanumeric",
+    cell: ({ row }) => {
+      const c = row.original;
+      return c.compose?.project ? (
+        <StackLink namespace={c.namespace} project={c.compose.project} />
+      ) : null;
     },
   }),
   col.accessor("namespace", {
@@ -252,7 +266,11 @@ export function ContainersTable({
     state: {
       sorting,
       globalFilter: search,
-      columnVisibility: { ...columnVisibility, namespace: allNamespaces },
+      columnVisibility: {
+        ...columnVisibility,
+        namespace: allNamespaces,
+        stack: !grouped && columnVisibility.stack !== false,
+      },
     },
     onSortingChange: setSorting,
     onGlobalFilterChange: setSearch,
@@ -416,9 +434,17 @@ export function ContainersTable({
                       >
                         <Group gap={6}>
                           <IconStack2 size={16} />
-                          <Text fw={600} size="sm">
-                            {g.project ?? "Standalone"}
-                          </Text>
+                          {g.project ? (
+                            <StackLink
+                              namespace={g.namespace ?? g.containers[0]?.namespace ?? ""}
+                              project={g.project}
+                              fw={600}
+                            />
+                          ) : (
+                            <Text fw={600} size="sm">
+                              Standalone
+                            </Text>
+                          )}
                           {g.namespace && (
                             <Badge variant="outline" color="gray" size="xs">
                               {g.namespace}
