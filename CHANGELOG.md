@@ -7,6 +7,14 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.3.0-alpha.2] - 2026-12-01
+
+Second pre-release of 0.3. Highlights:
+
+- `<All namespaces>` on the Images, Volumes, Networks, Stacks and Events lists;
+- search on the Volumes page and links from containers to their stacks;
+- a guide for image builds and a CloudBeaver template.
+
 ### Added
 
 - `<All namespaces>` in the namespace selector of the Images, Volumes, Networks, Stacks and
@@ -25,6 +33,11 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   are calculated (#288).
 - Containers: the compose project links to its stack page, in the group header, in a new
   Stack column when grouping is off, and on the container's Overview (#290).
+
+### Security
+
+- Web build dependencies updated: cross-spawn 7.1.2 and glob 14.0.7. They are used only to
+  build the web UI and are not part of the release.
 
 ## [0.3.0-alpha.1] - 2026-11-28
 
@@ -627,7 +640,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.1...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.2...HEAD
+[0.3.0-alpha.2]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.1...v0.3.0-alpha.2
 [0.3.0-alpha.1]: https://github.com/pessom/nerdui/compare/v0.2.0...v0.3.0-alpha.1
 [0.2.0]: https://github.com/pessom/nerdui/compare/v0.2.0-alpha.2...v0.2.0
 [0.2.0-alpha.2]: https://github.com/pessom/nerdui/compare/v0.2.0-alpha.1...v0.2.0-alpha.2
