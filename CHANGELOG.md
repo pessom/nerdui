@@ -18,6 +18,12 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 - Image builds guide ([docs/image-builds.md](docs/image-builds.md)): setting up BuildKit, the
   build dialog, logs and troubleshooting. The Build dialog links to it.
 
+### Changed
+
+- Volumes page: a search field (name, labels, mountpoint, containers) and the All / Used /
+  Unused filter in a toolbar under the header, as on Images, with the total size once sizes
+  are calculated (#288).
+
 ## [0.3.0-alpha.1] - 2026-11-28
 
 First pre-release of 0.3, still for one host. Highlights:
