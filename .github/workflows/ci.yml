@@ -205,6 +205,9 @@ jobs:
           go test -p 1 -race -tags integration -count=1 -run Integration -v ./...
       - name: systemd unit (deploy/systemd)
         run: |
+          # The integration tests run as root with this HOME and leave root-owned files in the
+          # Go build cache; give it back to the runner user before building.
+          sudo chown -R "$(id -u):$(id -g)" "$(go env GOCACHE)"
           CGO_ENABLED=0 go build -o /tmp/nerdui ./cmd/nerdui
           sudo install -m 0755 /tmp/nerdui /usr/local/bin/nerdui
           sudo install -m 0644 deploy/systemd/nerdui.service /etc/systemd/system/nerdui.service
