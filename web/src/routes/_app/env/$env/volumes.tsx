@@ -8,7 +8,6 @@ import {
   Button,
   Group,
   Loader,
-  SegmentedControl,
   Stack,
   Table,
   Text,
@@ -21,6 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { useState } from "react";
 import { envStatusQuery, volumesQuery, type Volume } from "../../../../api/queries";
+import { ListToolbar } from "../../../../components/ListToolbar";
 import { RouterAnchor } from "../../../../components/RouterAnchor";
 import type { UsageFilter } from "../../../../features/images/format";
 import { formatBytes } from "../../../../features/system/info";
@@ -68,10 +68,19 @@ function VolumesPage() {
     key: "nerdui.volumes.usage",
     defaultValue: "all",
   });
+  const [search, setSearch] = useState("");
   const all = list.data?.volumes ?? [];
   const usedCount = all.filter((v) => v.containers.length > 0).length;
-  const shown =
-    usage === "all" ? all : all.filter((v) => v.containers.length > 0 === (usage === "used"));
+  const query = search.trim().toLowerCase();
+  const shown = all.filter(
+    (v) =>
+      (usage === "all" || v.containers.length > 0 === (usage === "used")) &&
+      (!query || volumeSearchText(v, allNamespaces).includes(query)),
+  );
+  // Known once sizes are calculated.
+  const totalSize = sizes.data
+    ? all.reduce((sum, v) => sum + (sizeOf.get(volumeKey(v)) ?? 0), 0)
+    : undefined;
 
   return (
     <Stack>
@@ -80,17 +89,7 @@ function VolumesPage() {
           <Title order={2}>Volumes</Title>
           {list.isFetching && !list.isPending && <Loader size="xs" aria-label="Refreshing" />}
         </Group>
-        <Group gap="xs">
-          <SegmentedControl
-            aria-label="Volume usage filter"
-            value={usage}
-            onChange={(v) => setUsage(v as UsageFilter)}
-            data={[
-              { value: "all", label: `All (${all.length})` },
-              { value: "used", label: `Used (${usedCount})` },
-              { value: "unused", label: `Unused (${all.length - usedCount})` },
-            ]}
-          />
+        <Group gap="sm">
           <Button
             variant="default"
             leftSection={<IconRuler size={16} />}
@@ -124,145 +123,164 @@ function VolumesPage() {
         </Alert>
       )}
       {list.data && (
-        <Table striped verticalSpacing="xs">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Name</Table.Th>
-              {allNamespaces && <Table.Th>Namespace</Table.Th>}
-              <Table.Th>Used by</Table.Th>
-              <Table.Th>Size</Table.Th>
-              <Table.Th>Created</Table.Th>
-              <Table.Th w={80} />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {shown.length === 0 && (
-              <Table.Tr>
-                <Table.Td colSpan={allNamespaces ? 6 : 5}>
-                  <Text c="dimmed" ta="center" py="md">
-                    {usage === "all" || all.length === 0
-                      ? allNamespaces
-                        ? "No volumes."
-                        : "No volumes in this namespace."
-                      : `No ${usage} volumes.`}
-                  </Text>
-                </Table.Td>
-              </Table.Tr>
+        <div>
+          <ListToolbar
+            searchLabel="Search volumes"
+            placeholder="Search name, label, container…"
+            search={search}
+            onSearch={setSearch}
+            usageLabel="Volume usage filter"
+            usage={usage}
+            onUsage={setUsage}
+            total={all.length}
+            used={usedCount}
+          >
+            {totalSize != null && (
+              <Text size="sm" c="dimmed">
+                {formatBytes(totalSize)} in total
+              </Text>
             )}
-            {shown.map((v) => {
-              const size = sizeOf.get(volumeKey(v));
-              const used = v.containers.length > 0;
-              return (
-                <Table.Tr key={volumeKey(v)}>
-                  <Table.Td>
-                    <Group gap={6} wrap="nowrap">
-                      <Text
-                        size="sm"
-                        fw={500}
-                        title={v.mountpoint}
-                        style={{ wordBreak: "break-all" }}
-                      >
-                        {v.name}
-                      </Text>
-                      {v.anonymous && (
-                        <Badge size="xs" variant="outline" color="gray">
-                          anonymous
-                        </Badge>
-                      )}
-                    </Group>
-                    {Object.keys(v.labels).length > 0 && (
-                      <Text size="xs" c="dimmed">
-                        {Object.entries(v.labels)
-                          .map(([k, val]) => (val ? `${k}=${val}` : k))
-                          .join(", ")}
-                      </Text>
-                    )}
-                  </Table.Td>
-                  {allNamespaces && (
-                    <Table.Td>
-                      <Badge variant="outline" color="gray" size="sm">
-                        {v.namespace}
-                      </Badge>
-                    </Table.Td>
-                  )}
-                  <Table.Td>
-                    {used ? (
-                      <Group gap={6}>
-                        {v.containers.map((c) => (
-                          <RouterAnchor
-                            key={c.id}
-                            to="/env/$env/containers/$id"
-                            params={{ env, id: c.id }}
-                            search={{ ns: v.namespace }}
-                            size="sm"
-                            title={c.id}
-                          >
-                            {c.name || c.id.slice(0, 12)}
-                          </RouterAnchor>
-                        ))}
-                      </Group>
-                    ) : (
-                      <Text size="sm" c="dimmed">
-                        unused
-                      </Text>
-                    )}
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size="sm">{size != null ? formatBytes(size) : "—"}</Text>
-                  </Table.Td>
-                  <Table.Td>
-                    {v.createdAt ? <Time value={v.createdAt} /> : <Text size="sm">—</Text>}
-                  </Table.Td>
-                  <Table.Td>
-                    {write && (
-                      <Group gap={4} wrap="nowrap">
-                        <Tooltip label="Browse files">
-                          <ActionIcon
-                            variant="subtle"
-                            color="gray"
-                            aria-label={`Browse ${v.name}`}
-                            onClick={() => setBrowsing(v)}
-                          >
-                            <IconFolderOpen size={16} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label="Backups">
-                          <ActionIcon
-                            variant="subtle"
-                            color="gray"
-                            aria-label={`Backups of ${v.name}`}
-                            onClick={() => setBackingUp(v)}
-                          >
-                            <IconArchive size={16} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip
-                          label={
-                            used
-                              ? "Used by containers: remove them first"
-                              : readOnly
-                                ? "Read-only mode"
-                                : "Remove"
-                          }
-                        >
-                          <ActionIcon
-                            variant="subtle"
-                            color="red"
-                            aria-label={`Remove ${v.name}`}
-                            disabled={used || readOnly}
-                            onClick={() => setRemoving(v)}
-                          >
-                            <IconTrash size={16} />
-                          </ActionIcon>
-                        </Tooltip>
-                      </Group>
-                    )}
+          </ListToolbar>
+          <Table striped verticalSpacing="xs">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Name</Table.Th>
+                {allNamespaces && <Table.Th>Namespace</Table.Th>}
+                <Table.Th>Used by</Table.Th>
+                <Table.Th>Size</Table.Th>
+                <Table.Th>Created</Table.Th>
+                <Table.Th w={80} />
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {shown.length === 0 && (
+                <Table.Tr>
+                  <Table.Td colSpan={allNamespaces ? 6 : 5}>
+                    <Text c="dimmed" ta="center" py="md">
+                      {all.length === 0
+                        ? allNamespaces
+                          ? "No volumes."
+                          : "No volumes in this namespace."
+                        : "No volumes match the filters."}
+                    </Text>
                   </Table.Td>
                 </Table.Tr>
-              );
-            })}
-          </Table.Tbody>
-        </Table>
+              )}
+              {shown.map((v) => {
+                const size = sizeOf.get(volumeKey(v));
+                const used = v.containers.length > 0;
+                return (
+                  <Table.Tr key={volumeKey(v)}>
+                    <Table.Td>
+                      <Group gap={6} wrap="nowrap">
+                        <Text
+                          size="sm"
+                          fw={500}
+                          title={v.mountpoint}
+                          style={{ wordBreak: "break-all" }}
+                        >
+                          {v.name}
+                        </Text>
+                        {v.anonymous && (
+                          <Badge size="xs" variant="outline" color="gray">
+                            anonymous
+                          </Badge>
+                        )}
+                      </Group>
+                      {Object.keys(v.labels).length > 0 && (
+                        <Text size="xs" c="dimmed">
+                          {Object.entries(v.labels)
+                            .map(([k, val]) => (val ? `${k}=${val}` : k))
+                            .join(", ")}
+                        </Text>
+                      )}
+                    </Table.Td>
+                    {allNamespaces && (
+                      <Table.Td>
+                        <Badge variant="outline" color="gray" size="sm">
+                          {v.namespace}
+                        </Badge>
+                      </Table.Td>
+                    )}
+                    <Table.Td>
+                      {used ? (
+                        <Group gap={6}>
+                          {v.containers.map((c) => (
+                            <RouterAnchor
+                              key={c.id}
+                              to="/env/$env/containers/$id"
+                              params={{ env, id: c.id }}
+                              search={{ ns: v.namespace }}
+                              size="sm"
+                              title={c.id}
+                            >
+                              {c.name || c.id.slice(0, 12)}
+                            </RouterAnchor>
+                          ))}
+                        </Group>
+                      ) : (
+                        <Text size="sm" c="dimmed">
+                          unused
+                        </Text>
+                      )}
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size="sm">{size != null ? formatBytes(size) : "—"}</Text>
+                    </Table.Td>
+                    <Table.Td>
+                      {v.createdAt ? <Time value={v.createdAt} /> : <Text size="sm">—</Text>}
+                    </Table.Td>
+                    <Table.Td>
+                      {write && (
+                        <Group gap={4} wrap="nowrap">
+                          <Tooltip label="Browse files">
+                            <ActionIcon
+                              variant="subtle"
+                              color="gray"
+                              aria-label={`Browse ${v.name}`}
+                              onClick={() => setBrowsing(v)}
+                            >
+                              <IconFolderOpen size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                          <Tooltip label="Backups">
+                            <ActionIcon
+                              variant="subtle"
+                              color="gray"
+                              aria-label={`Backups of ${v.name}`}
+                              onClick={() => setBackingUp(v)}
+                            >
+                              <IconArchive size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                          <Tooltip
+                            label={
+                              used
+                                ? "Used by containers: remove them first"
+                                : readOnly
+                                  ? "Read-only mode"
+                                  : "Remove"
+                            }
+                          >
+                            <ActionIcon
+                              variant="subtle"
+                              color="red"
+                              aria-label={`Remove ${v.name}`}
+                              disabled={used || readOnly}
+                              onClick={() => setRemoving(v)}
+                            >
+                              <IconTrash size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                        </Group>
+                      )}
+                    </Table.Td>
+                  </Table.Tr>
+                );
+              })}
+            </Table.Tbody>
+          </Table>
+        </div>
       )}
       <CreateVolumeDialog env={env} namespace={namespace} opened={creating} onClose={close} />
       <VolumeBrowser
@@ -286,4 +304,17 @@ function VolumesPage() {
       />
     </Stack>
   );
+}
+
+/** What the search on the Volumes page looks in (#288). */
+function volumeSearchText(v: Volume, withNamespace: boolean): string {
+  return [
+    v.name,
+    v.mountpoint,
+    ...Object.entries(v.labels).map(([k, val]) => `${k}=${val}`),
+    ...v.containers.map((c) => c.name),
+    withNamespace ? v.namespace : "",
+  ]
+    .join(" ")
+    .toLowerCase();
 }

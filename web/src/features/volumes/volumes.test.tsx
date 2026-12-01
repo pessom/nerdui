@@ -62,6 +62,7 @@ describe("volumes", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Calculate sizes" }));
     expect(await within(row).findByText("3.0 MiB")).toBeInTheDocument();
+    expect(screen.getByText("3.0 MiB in total")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Create volume" }));
     const create = await screen.findByRole("dialog", { name: "Create volume" });
@@ -118,6 +119,29 @@ describe("volumes", () => {
     localStorage.removeItem("nerdui.volumes.usage");
   });
 
+  it("searches name, labels and containers (#288)", async () => {
+    localStorage.removeItem("nerdui.volumes.usage");
+    fakeApi({
+      ...signedIn,
+      [`GET ${base}`]: () => json(200, { namespace: "default", volumes }),
+    });
+    renderApp("/env/local/volumes");
+    const table = await screen.findByRole("table");
+    await within(table).findByText("pgdata");
+    const search = screen.getByLabelText("Search volumes");
+
+    fireEvent.change(search, { target: { value: "app=web" } });
+    expect(within(table).getByText("old")).toBeInTheDocument();
+    expect(within(table).queryByText("pgdata")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "DB" } });
+    expect(within(table).getByText("pgdata")).toBeInTheDocument();
+    expect(within(table).queryByText("old")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "nothing" } });
+    expect(within(table).getByText("No volumes match the filters.")).toBeInTheDocument();
+  });
+
   it("explains an empty filter", async () => {
     localStorage.setItem("nerdui.volumes.usage", JSON.stringify("unused"));
     fakeApi({
@@ -125,7 +149,7 @@ describe("volumes", () => {
       [`GET ${base}`]: () => json(200, { namespace: "default", volumes: [volumes[1]] }),
     });
     renderApp("/env/local/volumes");
-    expect(await screen.findByText("No unused volumes.")).toBeInTheDocument();
+    expect(await screen.findByText("No volumes match the filters.")).toBeInTheDocument();
     localStorage.removeItem("nerdui.volumes.usage");
   });
 });

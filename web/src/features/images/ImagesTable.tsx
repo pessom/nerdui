@@ -8,10 +8,8 @@ import {
   Group,
   Paper,
   ScrollArea,
-  SegmentedControl,
   Table,
   Text,
-  TextInput,
   Tooltip,
   UnstyledButton,
   VisuallyHidden,
@@ -20,7 +18,6 @@ import { useLocalStorage } from "@mantine/hooks";
 import {
   IconChevronDown,
   IconChevronUp,
-  IconSearch,
   IconSelector,
   IconFileExport,
   IconTrash,
@@ -44,6 +41,7 @@ import { useMemo, useState } from "react";
 import type { Image } from "../../api/queries";
 import { Time } from "../../components/Time";
 import { UpdateBadgeFor } from "../updates/UpdateBadge";
+import { ListToolbar } from "../../components/ListToolbar";
 import { ColumnsMenu } from "../preferences/ColumnsMenu";
 import { useHiddenColumns } from "../preferences/useHiddenColumns";
 import { useCan } from "../../lib/permissions";
@@ -227,34 +225,22 @@ export function ImagesTable({
 
   return (
     <>
-      <Group mb="sm" justify="space-between" wrap="wrap">
-        <Group gap="sm" wrap="wrap">
-          <TextInput
-            aria-label="Search images"
-            placeholder="Search name, digest, platform…"
-            leftSection={<IconSearch size={16} />}
-            value={search}
-            onChange={(e) => setSearch(e.currentTarget.value)}
-            w={280}
-          />
-          <SegmentedControl
-            aria-label="Image usage filter"
-            value={usage}
-            onChange={(v) => setUsage(v as UsageFilter)}
-            data={[
-              { value: "all", label: `All (${images.length})` },
-              { value: "used", label: `Used (${used})` },
-              { value: "unused", label: `Unused (${images.length - used})` },
-            ]}
-          />
-        </Group>
-        <Group gap="sm" wrap="wrap">
-          <Text size="sm" c="dimmed">
-            {formatBytes(total)} unpacked in total
-          </Text>
-          <ColumnsMenu table="images" columns={hideable} />
-        </Group>
-      </Group>
+      <ListToolbar
+        searchLabel="Search images"
+        placeholder="Search name, digest, platform…"
+        search={search}
+        onSearch={setSearch}
+        usageLabel="Image usage filter"
+        usage={usage}
+        onUsage={setUsage}
+        total={images.length}
+        used={used}
+      >
+        <Text size="sm" c="dimmed">
+          {formatBytes(total)} unpacked in total
+        </Text>
+        <ColumnsMenu table="images" columns={hideable} />
+      </ListToolbar>
       {actions && write && selected.length > 0 && (
         <Paper withBorder p="xs" mb="sm">
           <Group justify="space-between">
