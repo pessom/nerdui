@@ -14,15 +14,24 @@ import {
   restartPolicy,
   type ContainerInspect,
 } from "./inspect";
+import { COMPOSE_PROJECT_LABEL, StackLink } from "./StackLink";
 
 /** Key fields of `nerdctl inspect` as separate blocks (#13). */
-export function ContainerOverview({ inspect: c }: { inspect: ContainerInspect }) {
+export function ContainerOverview({
+  inspect: c,
+  namespace,
+}: {
+  inspect: ContainerInspect;
+  /** The container's namespace, for the link to its stack (#290). */
+  namespace: string;
+}) {
   const env = envPairs(c.Config?.Env);
   const labels = Object.entries(c.Config?.Labels ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const mounts = c.Mounts ?? [];
   const networks = Object.entries(c.NetworkSettings?.Networks ?? {});
   const ports = portBindings(c);
   const state = c.State;
+  const project = c.Config?.Labels?.[COMPOSE_PROJECT_LABEL];
 
   return (
     <Stack>
@@ -32,6 +41,12 @@ export function ContainerOverview({ inspect: c }: { inspect: ContainerInspect })
             rows={[
               ["ID", <Code key="id">{c.Id}</Code>],
               ["Image", c.Image],
+              [
+                "Stack",
+                project ? (
+                  <StackLink key="stack" namespace={namespace} project={project} />
+                ) : undefined,
+              ],
               ["Command", c.Path ? <Code key="cmd">{commandLine(c)}</Code> : undefined],
               ["Working dir", c.Config?.WorkingDir],
               ["User", c.Config?.User],

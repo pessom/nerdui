@@ -188,7 +188,7 @@ function ContainerPage() {
             <Tabs.Tab value="inspect">Inspect</Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel value="overview">
-            <ContainerOverview inspect={inspect.data} />
+            <ContainerOverview inspect={inspect.data} namespace={namespace} />
           </Tabs.Panel>
           <Tabs.Panel value="logs">
             <LogsPanel

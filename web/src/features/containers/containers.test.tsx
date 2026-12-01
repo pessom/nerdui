@@ -109,7 +109,12 @@ describe("containers page", () => {
     renderApp("/env/local/containers");
 
     expect(await screen.findByText("media-web-1")).toBeInTheDocument();
-    expect(screen.getByText("media")).toBeInTheDocument(); // group header
+    // The group header links to the stack page (#290).
+    expect(screen.getByRole("link", { name: "media" })).toHaveAttribute(
+      "href",
+      "/env/local/stacks/media?ns=default",
+    );
+    expect(screen.queryByRole("columnheader", { name: /Stack/ })).not.toBeInTheDocument();
     expect(screen.getByText("Standalone")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "8080→80/tcp" })).toHaveAttribute(
       "href",
@@ -141,6 +146,15 @@ describe("containers page", () => {
     await screen.findByText("media-web-1");
 
     fireEvent.click(screen.getByLabelText("Group by compose project"));
+    // Without groups, a Stack column links each container to its stack (#290).
+    expect(screen.getByRole("columnheader", { name: /Stack/ })).toBeInTheDocument();
+    const web = screen.getByText("media-web-1").closest("tr")!;
+    expect(within(web).getByRole("link", { name: "media" })).toHaveAttribute(
+      "href",
+      "/env/local/stacks/media?ns=default",
+    );
+    const adhoc = screen.getByText("adhoc").closest("tr")!;
+    expect(within(adhoc).queryByRole("link", { name: "media" })).not.toBeInTheDocument();
     // Default: newest first.
     expect(rowNames()).toEqual([
       expect.stringContaining("adhoc"),

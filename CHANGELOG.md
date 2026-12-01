@@ -23,6 +23,8 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 - Volumes page: a search field (name, labels, mountpoint, containers) and the All / Used /
   Unused filter in a toolbar under the header, as on Images, with the total size once sizes
   are calculated (#288).
+- Containers: the compose project links to its stack page, in the group header, in a new
+  Stack column when grouping is off, and on the container's Overview (#290).
 
 ## [0.3.0-alpha.1] - 2026-11-28
 

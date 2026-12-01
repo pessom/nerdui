@@ -52,7 +52,7 @@ const inspect: ContainerInspect = {
   ],
   Config: {
     Env: ["PATH=/usr/bin", "TOKEN=a=b", "EMPTY"],
-    Labels: { "com.example": "yes" },
+    Labels: { "com.example": "yes", "com.docker.compose.project": "site" },
   },
   NetworkSettings: {
     Ports: { "80/tcp": [{ HostIp: "0.0.0.0", HostPort: "8080" }], "443/tcp": null },
@@ -116,6 +116,11 @@ describe("container page", () => {
     expect(await screen.findByRole("heading", { name: "web" })).toBeInTheDocument();
     const general = await screen.findByRole("region", { name: "General" });
     expect(within(general).getByText("nginx -g 'daemon off;'")).toBeInTheDocument();
+    // The stack it belongs to links to the stack page (#290).
+    expect(within(general).getByRole("link", { name: "site" })).toHaveAttribute(
+      "href",
+      "/env/local/stacks/site?ns=default",
+    );
     const state = screen.getByRole("region", { name: "State" });
     expect(within(state).getByText("on-failure:3")).toBeInTheDocument();
 
