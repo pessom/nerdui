@@ -70,3 +70,4 @@ We record significant architectural decisions as ADRs
 | 0059 | [Templates for single containers](0059-container-templates.md) | Accepted |
 | 0060 | [Warnings about the host](0060-host-warnings.md) | Accepted |
 | 0061 | [Building images](0061-image-builds.md) | Accepted |
+| 0062 | [Remote environments: nerdui agents](0062-remote-environments.md) | Accepted |
