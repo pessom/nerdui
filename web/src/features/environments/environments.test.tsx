@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: 2026 The nerdui Authors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderApp, signedIn } from "../../test/render";
+import { SilentWebSocket, envStatus, fakeApi, json, viewerSession } from "../../test/server";
+
+const local = { id: "local", name: "Local host", kind: "local", defaultNamespace: "default" };
+const edge = {
+  id: "edge",
+  name: "Edge host",
+  kind: "agent",
+  defaultNamespace: "default",
+  agent: {
+    enrolled: true,
+    online: false,
+    compatible: false,
+    version: "0.4.0",
+    lastSeenAt: "2027-03-01T10:00:00Z",
+  },
+};
+const enrolment = {
+  token: "tok-123",
+  expiresAt: "2027-03-01T11:00:00Z",
+  fingerprint: "AB:CD",
+};
+
+/** Remote environments (#69, #70, ADR-0062). */
+describe("environments", () => {
+  beforeEach(() => {
+    vi.stubGlobal("WebSocket", SilentWebSocket);
+    localStorage.clear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("lists environments, adds one and shows its enrolment command", async () => {
+    let list = [local, edge];
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: list }),
+      "POST /api/v1/environments": (c) => {
+        const body = c.body as { id: string; name: string };
+        const created = {
+          ...edge,
+          ...body,
+          agent: { enrolled: false, online: false, compatible: false },
+        };
+        list = [...list, created];
+        return json(201, { environment: created, enrolment });
+      },
+      "POST /api/v1/environments/edge/enrolment": () =>
+        json(201, { ...enrolment, token: "tok-new" }),
+      "DELETE /api/v1/environments/edge": () => new Response(null, { status: 204 }),
+    });
+    renderApp("/environments");
+
+    const table = await screen.findByRole("table");
+    const edgeRow = within(table).getByText("Edge host").closest("tr")!;
+    expect(within(edgeRow).getByText("offline")).toBeInTheDocument();
+    expect(within(edgeRow).getByText("0.4.0")).toBeInTheDocument();
+    const localRow = within(table).getByText("Local host").closest("tr")!;
+    expect(within(localRow).getByText("this server")).toBeInTheDocument();
+    expect(within(localRow).queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add environment" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add environment" });
+    fireEvent.change(within(dialog).getByLabelText(/^ID/), { target: { value: "web-1" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "Web 1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.method === "POST" && c.path === "/api/v1/environments")?.body,
+      ).toEqual({
+        id: "web-1",
+        name: "Web 1",
+        defaultNamespace: "",
+      }),
+    );
+    const enrol = await screen.findByRole("dialog", { name: "Enrol Web 1" });
+    expect(
+      within(enrol).getByText(
+        `sudo nerdui agent join ${location.origin} --token tok-123 --fingerprint AB:CD`,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(within(enrol).getByRole("button", { name: "Done" }));
+    expect(await within(table).findByText("not enrolled")).toBeInTheDocument();
+
+    // A new token for an existing environment.
+    fireEvent.click(within(edgeRow).getByRole("button", { name: "New token for Edge host" }));
+    const again = await screen.findByRole("dialog", { name: "Enrol Edge host" });
+    expect(within(again).getByText(/--token tok-new/)).toBeInTheDocument();
+    fireEvent.click(within(again).getByRole("button", { name: "Done" }));
+
+    fireEvent.click(within(edgeRow).getByRole("button", { name: "Remove Edge host" }));
+    const confirm = await screen.findByRole("dialog", { name: "Remove Edge host?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
+  });
+
+  it("shows why a remote environment is unavailable instead of its pages", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: [local, edge] }),
+      "GET /api/v1/environments/edge": () =>
+        json(200, {
+          ...edge,
+          status: "unavailable",
+          error: "the agent is not connected",
+          features: { exec: true, metricsHistory: false },
+        }),
+      "GET /api/v1/environments/edge/namespaces": () =>
+        json(503, { error: { code: "unavailable", message: "offline" } }),
+      "GET /api/v1/environments/local": () => json(200, envStatus),
+    });
+    renderApp("/env/edge/containers");
+    expect(await screen.findByText("Edge host is unavailable")).toBeInTheDocument();
+    expect(screen.getByText("the agent is not connected")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Containers" })).not.toBeInTheDocument();
+    // The selector tells offline environments apart.
+    fireEvent.click(screen.getByLabelText("Environment", { selector: "input" }));
+    expect(
+      await screen.findByRole("option", { name: "Edge host (offline)", hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it("is hidden from users who cannot manage environments", async () => {
+    fakeApi({ ...signedIn, "GET /api/v1/auth/me": () => json(200, viewerSession) });
+    renderApp("/env/local");
+    await screen.findByRole("link", { name: "Overview" });
+    expect(screen.queryByRole("link", { name: "Environments" })).not.toBeInTheDocument();
+  });
+});

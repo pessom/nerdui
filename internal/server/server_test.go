@@ -79,6 +79,7 @@ const testPassword = "correct horse battery"
 var (
 	sessionCookie func(t *testing.T) *http.Cookie
 	lastAuth      *auth.Service
+	lastStore     *store.Store
 )
 
 func newTestServer(t *testing.T, cfg Config) *httptest.Server {
@@ -110,7 +111,12 @@ func newTestServer(t *testing.T, cfg Config) *httptest.Server {
 		return &http.Cookie{Name: auth.CookieName, Value: is.Token}
 	}
 
-	lastAuth = svc
+	lastAuth, lastStore = svc, st
+	// Remote environments use the test store (ADR-0062).
+	if cfg.Agents != nil {
+		cfg.Agents.Store, cfg.Agents.Logger = st.Write(), logger
+		cfg.EnvStore = st.Write()
+	}
 	if cfg.Environments == nil {
 		cfg.Environments = withRuntime(fakeRuntime{}).Environments
 	}
@@ -389,6 +395,10 @@ func TestRouteAuthorization(t *testing.T) {
 		"GET /api/v1/environments":                                              "system:read",
 		"GET /api/v1/compose-schema":                                            "stacks:read",
 		"GET /api/v1/environments/{env}/":                                       "system:read",
+		"PATCH /api/v1/environments/{env}/":                                     "environments:write",
+		"DELETE /api/v1/environments/{env}/":                                    "environments:write",
+		"POST /api/v1/environments/{env}/enrolment":                             "environments:write",
+		"POST /api/v1/environments":                                             "environments:write",
 		"GET /api/v1/environments/{env}/info":                                   "system:read",
 		"GET /api/v1/environments/{env}/namespaces":                             "namespaces:read",
 		"GET /api/v1/environments/{env}/containers/{id}/spec":                   "containers:read",

@@ -20,6 +20,7 @@ import {
   IconClock,
   IconListSearch,
   IconUsers,
+  IconServer2,
 } from "@tabler/icons-react";
 import { Link, Outlet, createFileRoute, redirect, useParams } from "@tanstack/react-router";
 import { ApiError } from "../api/client";
@@ -233,6 +234,14 @@ function AppLayout() {
                   to="/users"
                   label="Users"
                   leftSection={<IconUsers size={18} stroke={1.5} />}
+                  onClick={close}
+                />
+              )}
+              {can("environments:write") && (
+                <RouterNavLink
+                  to="/environments"
+                  label="Environments"
+                  leftSection={<IconServer2 size={18} stroke={1.5} />}
                   onClick={close}
                 />
               )}

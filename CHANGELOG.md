@@ -7,6 +7,16 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Added
+
+- Remote environments (#69, #70, ADR-0062): other hosts run `nerdui agent`, which connects to
+  the server (no open port, works behind NAT) and serves the host's containers, stacks, images,
+  volumes and networks through that connection. Add an environment with
+  `POST /api/v1/environments` to get a one-time `nerdui agent join` command; the server checks
+  every request against the user's role before sending it to the agent. New permission
+  `environments:write`; systemd unit `deploy/systemd/nerdui-agent.service`; guide
+  [docs/remote-environments.md](docs/remote-environments.md).
+
 ## [0.3.0-alpha.2] - 2026-12-01
 
 Second pre-release of 0.3. Highlights:

@@ -1583,6 +1583,54 @@ export interface paths {
          */
         get: operations["listEnvironments"];
         put?: never;
+        /**
+         * Add a remote environment served by a nerdui agent
+         * @description Requires `environments:write` (#69, ADR-0062). Returns a one-time enrolment token, valid
+         *     for one hour, for `nerdui agent join <server-url> --token … [--fingerprint …]` on the
+         *     host. The token is shown only here.
+         */
+        post: operations["createEnvironment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/enrol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enrol an agent (used by `nerdui agent join`)
+         * @description Public: the one-time token is the credential. The agent sends its Ed25519 public key
+         *     and later authenticates its tunnel with it (ADR-0062).
+         */
+        post: operations["enrolAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tunnel of an enrolled agent (WebSocket)
+         * @description Public: the agent proves its key by signing a challenge, then the connection carries
+         *     the server's requests to the agent, multiplexed with yamux (ADR-0062).
+         */
+        get: operations["connectAgent"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1622,11 +1670,49 @@ export interface paths {
         };
         /**
          * Environment with live connectivity status and runtime versions
-         * @description Requires `system:read`. Always 200 for a known environment; `status` tells whether containerd is reachable.
+         * @description Requires `system:read`. Always 200 for a known environment; `status` tells whether
+         *     containerd is reachable. For a remote environment it is `unavailable` with `error`
+         *     while its agent is not enrolled, not connected or runs another nerdui version.
+         *
+         *     Other requests for a remote environment are authorized by the server and answered by
+         *     its agent; while the agent is offline they fail with 503 (ADR-0062).
          */
         get: operations["getEnvironment"];
         put?: never;
         post?: never;
+        /**
+         * Remove a remote environment
+         * @description Requires `environments:write`. Revokes the agent's key and closes its tunnel. The
+         *     host's containers keep running; the agent can be enrolled again with a new environment.
+         */
+        delete: operations["deleteEnvironment"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a remote environment or change its default namespace
+         * @description Requires `environments:write`. Only remote environments can be changed.
+         */
+        patch: operations["updateEnvironment"];
+        trace?: never;
+    };
+    "/api/v1/environments/{env}/enrolment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New enrolment token for a remote environment
+         * @description Requires `environments:write`. For an expired token or a reinstalled agent; the
+         *     enrolled agent keeps working until the new token is used.
+         */
+        post: operations["newEnvironmentEnrolment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4221,9 +4307,39 @@ export interface components {
             /** @example local */
             id: string;
             name: string;
-            /** @enum {string} */
-            kind: "local";
+            /**
+             * @description `agent` for remote environments (ADR-0062)
+             * @enum {string}
+             */
+            kind: "local" | "agent";
             defaultNamespace: string;
+            agent?: components["schemas"]["AgentInfo"];
+        };
+        /** @description The agent of a remote environment. */
+        AgentInfo: {
+            /** @description An agent joined with the enrolment token */
+            enrolled: boolean;
+            online: boolean;
+            /** @description False while a connected agent runs another nerdui major.minor */
+            compatible: boolean;
+            version?: string;
+            /** Format: date-time */
+            lastSeenAt?: string;
+        };
+        EnvironmentRequest: {
+            /** @description For creation: 1–32 lowercase letters, digits and dashes; not `local` */
+            id?: string;
+            name: string;
+            /** @description Empty for `default` */
+            defaultNamespace?: string;
+        };
+        Enrolment: {
+            /** @description Shown once */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description SHA-256 of the server's self-signed certificate for `--fingerprint`; absent when the certificate is signed by a CA or TLS is terminated by a proxy */
+            fingerprint?: string;
         };
         EnvironmentStatus: components["schemas"]["Environment"] & {
             /** @enum {string} */
@@ -4983,7 +5099,7 @@ export interface components {
          * @description An authorization action (ADR-0009)
          * @enum {string}
          */
-        Permission: "jobs:read" | "containers:read" | "containers:operate" | "containers:write" | "containers:exec" | "images:read" | "images:write" | "volumes:read" | "volumes:write" | "networks:read" | "networks:write" | "stacks:read" | "stacks:write" | "stacks:deploy" | "namespaces:read" | "namespaces:write" | "system:read" | "system:prune" | "registries:read" | "registries:write" | "users:read" | "users:write" | "settings:read" | "settings:write" | "audit:read";
+        Permission: "jobs:read" | "containers:read" | "containers:operate" | "containers:write" | "containers:exec" | "images:read" | "images:write" | "volumes:read" | "volumes:write" | "networks:read" | "networks:write" | "stacks:read" | "stacks:write" | "stacks:deploy" | "namespaces:read" | "namespaces:write" | "system:read" | "system:prune" | "registries:read" | "registries:write" | "users:read" | "users:write" | "settings:read" | "settings:write" | "audit:read" | "environments:write";
         GitCommit: {
             hash: string;
             /** @description First line of the commit message */
@@ -8098,6 +8214,97 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
+    createEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Environment and its enrolment token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        environment: components["schemas"]["Environment"];
+                        enrolment: components["schemas"]["Enrolment"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    enrolAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /**
+                     * Format: byte
+                     * @description Ed25519 public key (32 bytes
+                     */
+                    publicKey: string;
+                    /** @description nerdui version of the agent */
+                    version: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The environment the agent serves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        environment: string;
+                        name: string;
+                        defaultNamespace: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    connectAgent: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching to WebSocket */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+        };
+    };
     getComposeSchema: {
         parameters: {
             query?: never;
@@ -8141,6 +8348,89 @@ export interface operations {
                     "application/json": components["schemas"]["EnvironmentStatus"];
                 };
             };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Environment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    newEnvironmentEnrolment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enrolment token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Enrolment"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

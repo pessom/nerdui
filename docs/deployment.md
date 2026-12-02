@@ -62,6 +62,11 @@ the matching nerdui build as well (ADR-0011, ADR-0017).
 **Uninstall:** `sudo systemctl disable --now nerdui`, remove the unit, `/etc/default/nerdui`,
 the binary and — to delete all nerdui data — `/var/lib/nerdui`.
 
+## More hosts
+
+One server can manage other hosts through nerdui agents, which connect to the server
+themselves. See [Remote environments](remote-environments.md).
+
 ## Container image (experimental)
 
 > [!NOTE]

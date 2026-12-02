@@ -90,15 +90,20 @@ image updates, automatic updates, events and the audit log.
   (signed challenge); the token cannot be reused.
 - Removing an environment on the server revokes its key and closes the tunnel. An agent can be
   enrolled again with a new token.
-- New permissions `environments:read` and `environments:write` (ADR-0058); adding, editing and
-  removing environments needs `environments:write`, which only `admin` has by default.
+- New permission `environments:write` (ADR-0058): adding, editing and removing environments
+  and creating enrolment tokens; only `admin` has it by default. Listing environments needs
+  `system:read`, as before.
 
 ### Forwarding and authorization
 
 - The server authorizes every request as today (sessions, API keys, roles; ADR-0009,
   ADR-0058), then forwards `/api/v1/environments/{env}/...` for a remote environment through
-  the tunnel, rewriting `{env}` to `local`. Request bodies, uploads, downloads and WebSockets
-  stream through unchanged.
+  the tunnel unchanged: the agent serves its host under the environment's ID, so jobs, events
+  and stored items carry the server's ID for it. Request bodies, uploads, downloads and
+  WebSockets stream through unchanged.
+- Jobs of remote environments are found on the agents: the global job endpoints ask the online
+  agents for a job the server does not run and forward the request, applying the job's
+  visibility rule (ADR-0018) on the server.
 - The forwarded request carries the acting user (ID, name) for the agent's job and event
   records. The agent trusts the tunnel and checks no permissions itself: only the server can
   reach it.

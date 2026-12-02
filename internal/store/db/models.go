@@ -66,6 +66,19 @@ type BackupTarget struct {
 	UpdatedAt int64
 }
 
+type Environment struct {
+	ID               string
+	Name             string
+	DefaultNamespace string
+	PublicKey        []byte
+	EnrolTokenHash   string
+	EnrolExpiresAt   int64
+	AgentVersion     string
+	LastSeenAt       int64
+	CreatedBy        string
+	CreatedAt        int64
+}
+
 type Event struct {
 	ID          int64
 	Environment string

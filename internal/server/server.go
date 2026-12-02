@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	apispec "github.com/pessom/nerdui/api"
+	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/api"
 	"github.com/pessom/nerdui/internal/audit"
 	"github.com/pessom/nerdui/internal/auth"
@@ -100,7 +102,15 @@ type Config struct {
 	Notifications api.NotificationStore
 	Notifier      *notify.Service
 	// Audit records and serves the audit log (#79); nil disables it.
-	Audit  *audit.Recorder
+	Audit *audit.Recorder
+	// EnvStore keeps remote environments, Agents their tunnels, and Fingerprint returns the
+	// certificate fingerprint for enrolment commands (#69, ADR-0062); nil disables them.
+	EnvStore    api.EnvironmentStore
+	Agents      *agent.Hub
+	Fingerprint func() string
+	// Agent serves nerdui in agent mode (ADR-0062): only the API, to the server through the
+	// tunnel, which has authorized every request already. Auth is not used.
+	Agent  bool
 	Logger *slog.Logger
 }
 
@@ -124,7 +134,9 @@ func New(cfg Config) http.Handler {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	if cfg.Authorizer == nil {
+	if cfg.Agent {
+		cfg.Authorizer = allowAll{}
+	} else if cfg.Authorizer == nil {
 		cfg.Authorizer = authz.Roles{Lookup: cfg.Auth}
 	}
 	if cfg.Jobs == nil {
@@ -153,9 +165,36 @@ func New(cfg Config) http.Handler {
 	r.Method(http.MethodGet, "/api/docs", authz.Public(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, cfg.BasePath+"/api-docs", http.StatusFound)
 	}))
+	handler := &api.Handler{
+		Envs: cfg.Environments, Jobs: cfg.Jobs, EventHistory: cfg.EventHistory,
+		ExecDisabled: cfg.DisableExec, Settings: cfg.Settings, Stacks: cfg.Stacks, GitStacks: cfg.GitStacks, Webhooks: cfg.Webhooks,
+		ImageUpdates: cfg.ImageUpdates, AutoUpdates: cfg.AutoUpdates, Logger: cfg.Logger,
+		Notifications: cfg.Notifications, Notifier: cfg.Notifier, Audit: auditLog,
+		Backup: cfg.Backup, Schedules: cfg.Schedules, Variables: cfg.Variables,
+		VolumeBackups: cfg.VolumeBackups, Templates: cfg.Templates,
+		HostMetrics: cfg.HostMetrics, BuildDir: cfg.BuildDir,
+		EnvStore: cfg.EnvStore, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
+	}
+	if cfg.Agent {
+		guard = authz.NewGuard(cfg.Authorizer, auth.SubjectFromRequest, cfg.Logger)
+		r.Route("/api/v1", func(r chi.Router) {
+			r.Use(forwardedPrincipal)
+			handler.Routes(r, guard)
+			handler.AgentRoutes(r, guard)
+		})
+		if _, err := authz.Inspect(r, APIPrefix); err != nil {
+			panic(err)
+		}
+		return r
+	}
 	r.Route("/api/v1", func(r chi.Router) {
 		cfg.Auth.Routes(r, guard)
 		r.With(cfg.Auth.OptionalSession).Method(http.MethodGet, "/version", authz.Public(versionHandler(cfg.Environments, guard, cfg.ACME)))
+		// Agents enrol with a one-time token and then authenticate with their key (ADR-0062).
+		if cfg.Agents != nil {
+			r.Method(http.MethodPost, "/agents/enrol", authz.Public(cfg.Agents.Enrol))
+			r.Method(http.MethodGet, "/agents/connect", authz.Public(cfg.Agents.Connect))
+		}
 		// The API specification is public, like the source code (#87).
 		r.Method(http.MethodGet, "/openapi.yaml", authz.Public(specHandler("application/yaml", func() ([]byte, error) { return apispec.OpenAPIYAML, nil })))
 		r.Method(http.MethodGet, "/openapi.json", authz.Public(specHandler("application/json", apispec.OpenAPIJSON)))
@@ -165,15 +204,7 @@ func New(cfg Config) http.Handler {
 		r.Method(http.MethodPost, "/hooks/{token}", authz.Public(api.IncomingWebhook(cfg.Webhooks, cfg.Logger)))
 		r.Group(func(r chi.Router) {
 			r.Use(cfg.Auth.RequireSession, auth.CSRF, auth.PasswordChanged, cfg.Auth.MFAEnrolled)
-			(&api.Handler{
-				Envs: cfg.Environments, Jobs: cfg.Jobs, EventHistory: cfg.EventHistory,
-				ExecDisabled: cfg.DisableExec, Settings: cfg.Settings, Stacks: cfg.Stacks, GitStacks: cfg.GitStacks, Webhooks: cfg.Webhooks,
-				ImageUpdates: cfg.ImageUpdates, AutoUpdates: cfg.AutoUpdates, Logger: cfg.Logger,
-				Notifications: cfg.Notifications, Notifier: cfg.Notifier, Audit: auditLog,
-				Backup: cfg.Backup, Schedules: cfg.Schedules, Variables: cfg.Variables,
-				VolumeBackups: cfg.VolumeBackups, Templates: cfg.Templates,
-				HostMetrics: cfg.HostMetrics, BuildDir: cfg.BuildDir,
-			}).Routes(r, guard)
+			handler.Routes(r, guard)
 		})
 	})
 
@@ -325,4 +356,25 @@ func redactPath(p string) string {
 		}
 	}
 	return p
+}
+
+// allowAll authorizes everything: in agent mode the server has authorized each request.
+type allowAll struct{}
+
+func (allowAll) Authorize(context.Context, authz.Subject, authz.Action, authz.Resource) error {
+	return nil
+}
+
+// forwardedPrincipal makes the user the server forwarded a request for the request's subject
+// (agent mode, ADR-0062), so jobs and logs name them.
+func forwardedPrincipal(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.ParseInt(r.Header.Get(agent.HeaderUserID), 10, 64)
+		name := r.Header.Get(agent.HeaderUser)
+		if name == "" {
+			name = "nerdui"
+		}
+		p := auth.Principal{User: auth.User{ID: id, Username: name, Role: authz.RoleAdmin}}
+		next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
+	})
 }

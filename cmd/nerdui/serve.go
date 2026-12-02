@@ -12,12 +12,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/api"
 	"github.com/pessom/nerdui/internal/audit"
 	"github.com/pessom/nerdui/internal/auth"
@@ -52,6 +54,13 @@ const shutdownTimeout = 15 * time.Second
 // runServe validates the configuration, prepares the data directory and serves HTTP
 // until ctx is canceled.
 func runServe(ctx context.Context, cfg config.Config, logOut io.Writer) error {
+	return serveNerdui(ctx, cfg, logOut, nil)
+}
+
+// serveNerdui serves nerdui. With an agent state it runs in agent mode (ADR-0062): no listener, TLS
+// or sign-in; the API is served to the server through the tunnel, for the environment the
+// agent was enrolled as.
+func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agentState *agent.State) error {
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("invalid configuration:\n%w", err)
 	}
@@ -80,60 +89,78 @@ func runServe(ctx context.Context, cfg config.Config, logOut io.Writer) error {
 		return fmt.Errorf("read schema version: %w", err)
 	}
 
-	ln, err := listen(ctx, cfg.Listen)
-	if err != nil {
-		return err
-	}
-	scheme := "http"
-	var acmeCerts *tlsutil.ACME
-	if cfg.TLS {
-		tlsCfg, a, err := tlsConfig(cfg, logger)
-		if err != nil {
-			_ = ln.Close()
+	agentMode := agentState != nil
+	var (
+		ln          net.Listener
+		scheme      = "http"
+		acmeCerts   *tlsutil.ACME
+		fingerprint string
+		trusted     []netip.Prefix
+	)
+	if !agentMode {
+		if ln, err = listen(ctx, cfg.Listen); err != nil {
 			return err
 		}
-		ln = tls.NewListener(ln, tlsCfg)
-		scheme = "https"
-		acmeCerts = a
+		closeLn := func() { _ = ln.Close() }
+		if cfg.TLS {
+			tlsCfg, a, fp, err := tlsConfig(cfg, logger)
+			if err != nil {
+				closeLn()
+				return err
+			}
+			ln = tls.NewListener(ln, tlsCfg)
+			scheme = "https"
+			acmeCerts = a
+			fingerprint = fp
+		}
+		if trusted, err = proxy.ParsePrefixes(cfg.TrustedProxies); err != nil { // validated with the config
+			closeLn()
+			return err
+		}
+		switch {
+		case !cfg.TLS && len(trusted) == 0:
+			logger.Warn("TLS is disabled and no --trusted-proxies are set: passwords and terminal sessions " +
+				"travel unencrypted unless a reverse proxy terminates TLS; set --trusted-proxies to its address " +
+				"so session cookies are marked Secure and client addresses are logged")
+		case len(trusted) > 0:
+			logger.Info("trusting X-Forwarded-* headers", "proxies", cfg.TrustedProxies)
+		}
+	}
+	closeLn := func() {
+		if ln != nil {
+			_ = ln.Close()
+		}
 	}
 	basePath, err := config.NormalizeBasePath(cfg.BasePath) // validated with the config
 	if err != nil {
+		closeLn()
 		return err
-	}
-	trusted, err := proxy.ParsePrefixes(cfg.TrustedProxies) // validated with the config
-	if err != nil {
-		_ = ln.Close()
-		return err
-	}
-	switch {
-	case !cfg.TLS && len(trusted) == 0:
-		logger.Warn("TLS is disabled and no --trusted-proxies are set: passwords and terminal sessions " +
-			"travel unencrypted unless a reverse proxy terminates TLS; set --trusted-proxies to its address " +
-			"so session cookies are marked Secure and client addresses are logged")
-	case len(trusted) > 0:
-		logger.Info("trusting X-Forwarded-* headers", "proxies", cfg.TrustedProxies)
 	}
 
 	// Stack variables (#35) and the single sign-on client secret (#76) are encrypted with a key
 	// file next to the database.
 	box, err := secretbox.LoadOrCreate(cfg.EffectiveSecretKeyFile())
 	if err != nil {
-		_ = ln.Close()
+		closeLn()
 		return err
 	}
 	// The audit log (#79) records requests through the authorization guard and logins.
 	auditLog := &audit.Recorder{Store: st.Write(), Retention: cfg.AuditRetention, Logger: logger}
-	authSvc, err := auth.New(ctx, st, auth.Options{
-		SecureCookie: cfg.TLS, CookiePath: basePath, Logger: logger, Audit: auditLog, Box: box,
-		HTTPClient: &http.Client{Timeout: 30 * time.Second},
-	})
-	if err != nil {
-		_ = ln.Close()
-		return fmt.Errorf("init authentication: %w", err)
+	// An agent has no users: the server signs them in (ADR-0062).
+	var authSvc *auth.Service
+	if !agentMode {
+		authSvc, err = auth.New(ctx, st, auth.Options{
+			SecureCookie: cfg.TLS, CookiePath: basePath, Logger: logger, Audit: auditLog, Box: box,
+			HTTPClient: &http.Client{Timeout: 30 * time.Second},
+		})
+		if err != nil {
+			closeLn()
+			return fmt.Errorf("init authentication: %w", err)
+		}
+		cleanupCtx, stopCleanup := context.WithCancel(ctx)
+		defer stopCleanup()
+		go authSvc.CleanupLoop(cleanupCtx)
 	}
-	cleanupCtx, stopCleanup := context.WithCancel(ctx)
-	defer stopCleanup()
-	go authSvc.CleanupLoop(cleanupCtx)
 
 	ncfg, ncfgPath, err := runtime.LoadNerdctlConfig()
 	if err != nil {
@@ -145,7 +172,16 @@ func runServe(ctx context.Context, cfg config.Config, logOut io.Writer) error {
 		runtime.WithNerdctl(cfg.NerdctlPath, cfg.SkipNerdctlVersionCheck),
 		runtime.WithNerdctlConfig(ncfg),
 		runtime.WithComposeVars(stackVars.Values))
-	envs := environment.NewRegistry(environment.Local(rt, cfg.Namespace))
+	local := environment.Local(rt, cfg.Namespace)
+	if agentMode {
+		// The agent serves its host as the environment it was enrolled as, so jobs, events and
+		// paths carry the server's ID for it.
+		local.ID, local.Name = agentState.Environment, agentState.Name
+		if agentState.DefaultNamespace != "" {
+			local.DefaultNamespace = agentState.DefaultNamespace
+		}
+	}
+	envs := environment.NewRegistry(local)
 	defer func() { _ = envs.Close() }()
 	// Background work (compatibility check, event hubs) does not delay startup; it is
 	// canceled and awaited when serving ends, so nothing outlives runServe.
@@ -250,6 +286,18 @@ func runServe(ctx context.Context, cfg config.Config, logOut io.Writer) error {
 	// end with "going away" (ADR-0007).
 	streamsCtx, cancelStreams := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelStreams()
+	// Remote environments connect through agents (#69, #70, ADR-0062); an agent has none.
+	var (
+		agents   *agent.Hub
+		envStore api.EnvironmentStore
+		ui       = web.Dist()
+	)
+	if agentMode {
+		ui = nil
+	} else {
+		agents = &agent.Hub{Store: st.Write(), Version: version.Version, Logger: logger}
+		envStore = st.Write()
+	}
 	var eventHistory api.EventHistory
 	if cfg.EventsRetention > 0 {
 		eventHistory = st.Read()
@@ -263,7 +311,7 @@ func runServe(ctx context.Context, cfg config.Config, logOut io.Writer) error {
 			VolumeBackups: volumeBackups,
 			Templates:     &templates.Service{Store: st.Write(), Registry: &templates.Registries{}},
 			HostMetrics:   hostMetrics,
-			Auth:          authSvc, Environments: envs, UI: web.Dist(), Jobs: jobManager, TrustedProxies: trusted,
+			Auth:          authSvc, Environments: envs, UI: ui, Jobs: jobManager, TrustedProxies: trusted,
 			ACME:         acmeCerts,
 			EventHistory: eventHistory, DisableExec: cfg.DisableExec, Settings: st.Write(),
 			Stacks:        stackService,
@@ -274,12 +322,24 @@ func runServe(ctx context.Context, cfg config.Config, logOut io.Writer) error {
 			ImageUpdates:  imageUpdates,
 			AutoUpdates:   autoUpdates,
 			Notifications: st.Write(), Notifier: notifier, Audit: auditLog,
+			EnvStore: envStore, Agents: agents, Fingerprint: func() string { return fingerprint },
+			Agent:  agentMode,
 			Logger: logger,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return streamsCtx },
 	}
 
+	if agentMode {
+		logger.Info("nerdui agent started",
+			"server", agentState.Server, "environment", agentState.Environment,
+			"containerd", cfg.ContainerdAddress, "data_dir", cfg.DataDir,
+			"schema_version", schema, "version", version.Version)
+		err := agent.Run(ctx, *agentState, version.Version, srv.Handler, logger)
+		logger.Info("shutting down")
+		cancelStreams()
+		return err
+	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	if acmeCerts != nil {
@@ -370,7 +430,9 @@ func acmeHTTPServer(ctx context.Context, cfg config.Config, a *tlsutil.ACME) (*h
 	return srv, nil
 }
 
-func tlsConfig(cfg config.Config, logger *slog.Logger) (*tls.Config, *tlsutil.ACME, error) {
+// tlsConfig also returns the fingerprint agents pin (ADR-0062): that of the self-signed
+// certificate, or "" when a CA signs it.
+func tlsConfig(cfg config.Config, logger *slog.Logger) (*tls.Config, *tlsutil.ACME, string, error) {
 	logf := func(format string, args ...any) { logger.Info(fmt.Sprintf(format, args...)) }
 	var (
 		mgr *tlsutil.Manager
@@ -382,7 +444,7 @@ func tlsConfig(cfg config.Config, logger *slog.Logger) (*tls.Config, *tlsutil.AC
 		mgr, err = tlsutil.SelfSigned(cfg.TLSDir(), tlsutil.LocalHosts(), tlsutil.WithLogf(logf))
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	info := mgr.Info()
 	ips := make([]string, 0, len(info.IPAddresses))
@@ -396,8 +458,12 @@ func tlsConfig(cfg config.Config, logger *slog.Logger) (*tls.Config, *tlsutil.AC
 		"dns_names", info.DNSNames,
 		"ip_addresses", ips,
 		"sha256", info.SHA256)
+	fp := ""
+	if info.SelfSigned {
+		fp = info.SHA256
+	}
 	if len(cfg.TLSACMEDomains) == 0 {
-		return mgr.TLSConfig(), nil, nil
+		return mgr.TLSConfig(), nil, fp, nil
 	}
 	dir, _ := tlsutil.ACMEDirectory(cfg.TLSACMECA) // validated with the config
 	a := tlsutil.NewACME(mgr, tlsutil.ACMEOptions{
@@ -405,7 +471,7 @@ func tlsConfig(cfg config.Config, logger *slog.Logger) (*tls.Config, *tlsutil.AC
 		CacheDir: filepath.Join(cfg.TLSDir(), "acme"), Logf: logf,
 	})
 	logger.Info("ACME certificates", "domains", cfg.TLSACMEDomains, "ca", dir, "http01", cfg.TLSACMEHTTP)
-	return a.TLSConfig(), a, nil
+	return a.TLSConfig(), a, "", nil
 }
 
 // listen opens the TCP listener and turns common failures into actionable messages.

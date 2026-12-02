@@ -17,7 +17,10 @@ const permissionAreas: { area: string; permissions: Permission[] }[] = [
   { area: "Namespaces", permissions: ["namespaces:read", "namespaces:write"] },
   { area: "System", permissions: ["system:read", "system:prune", "jobs:read"] },
   { area: "Registries", permissions: ["registries:read", "registries:write"] },
-  { area: "Settings", permissions: ["settings:read", "settings:write", "audit:read"] },
+  {
+    area: "Settings",
+    permissions: ["settings:read", "settings:write", "audit:read", "environments:write"],
+  },
   { area: "Users", permissions: ["users:read", "users:write"] },
 ];
 

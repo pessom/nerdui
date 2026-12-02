@@ -16,6 +16,7 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
 	"github.com/pessom/nerdui/internal/environment"
@@ -85,6 +86,13 @@ type Handler struct {
 	Templates *templates.Service
 	// HostMetrics samples the host nerdui runs on (#64); nil disables host metrics.
 	HostMetrics *hostmetrics.Sampler
+	// EnvStore keeps remote environments and Agents their tunnels (#69, ADR-0062); nil
+	// disables remote environments.
+	EnvStore EnvironmentStore
+	Agents   *agent.Hub
+	// Fingerprint returns the SHA-256 of the server's self-signed certificate for enrolment
+	// commands; nil or "" when agents verify the certificate with CAs.
+	Fingerprint func() string
 	Logger      *slog.Logger
 }
 
@@ -103,8 +111,12 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 	h.templateRoutes(r, g)
 	h.hostMetricRoutes(r, g)
 	r.Method(http.MethodGet, "/compose-schema", g.Protect(authz.StacksRead, h.composeSchema))
+	h.environmentRoutes(r, g)
 	r.Route("/environments/{env}", func(r chi.Router) {
 		r.Use(h.resolveEnv)
+		h.environmentSelfRoutes(r, g)
+		// Everything else of a remote environment is forwarded to its agent once authorized.
+		g := g.Wrapped(h.forwardRemote)
 		// Settings live in nerdui's database and do not need a writable nerdctl.
 		// Host metrics come from /proc, not containerd (#64).
 		r.Method(http.MethodGet, "/host/metrics", g.Protect(authz.SystemRead, h.hostMetrics))
@@ -143,7 +155,6 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 
 // runtimeRoutes are the endpoints backed by the environment's containerd and nerdctl.
 func (h *Handler) runtimeRoutes(r chi.Router, g *authz.Guard) {
-	r.Method(http.MethodGet, "/", g.Protect(authz.SystemRead, h.get))
 	r.Method(http.MethodGet, "/info", g.Protect(authz.SystemRead, h.info))
 	r.Method(http.MethodGet, "/namespaces", g.Protect(authz.NamespacesRead, h.namespaces))
 	r.Method(http.MethodPost, "/namespaces", g.Protect(authz.NamespacesWrite, h.createNamespace))
@@ -208,6 +219,8 @@ type Environment struct {
 	Name             string `json:"name"`
 	Kind             string `json:"kind"`
 	DefaultNamespace string `json:"defaultNamespace"`
+	// Agent is set for remote environments (ADR-0062).
+	Agent *AgentInfo `json:"agent,omitempty"`
 }
 
 // EnvironmentStatus adds live connectivity information.
@@ -240,17 +253,31 @@ func toAPI(e *environment.Environment) Environment {
 	return Environment{ID: e.ID, Name: e.Name, Kind: e.Kind, DefaultNamespace: e.DefaultNamespace}
 }
 
-func (h *Handler) list(w http.ResponseWriter, _ *http.Request) {
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	envs := h.Envs.List()
 	out := make([]Environment, 0, len(envs))
 	for _, e := range envs {
 		out = append(out, toAPI(e))
+	}
+	if h.EnvStore != nil {
+		stored, err := h.EnvStore.ListEnvironments(r.Context())
+		if err != nil {
+			httpjson.WriteErr(w, r, h.Logger, err)
+			return
+		}
+		for _, e := range stored {
+			out = append(out, h.remoteAPI(e))
+		}
 	}
 	httpjson.Write(w, http.StatusOK, map[string]any{"environments": out})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	e := EnvFrom(r.Context())
+	if remote(e) {
+		h.remoteStatus(w, r, e)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), statusTimeout)
 	defer cancel()
 	resp := EnvironmentStatus{Environment: toAPI(e), Status: StatusConnected, Features: Features{
@@ -304,6 +331,13 @@ func (h *Handler) resolveEnv(next http.Handler) http.Handler {
 		id := chi.URLParam(r, "env")
 		e, ok := h.Envs.Get(id)
 		if !ok {
+			var err error
+			if e, ok, err = h.lookupRemote(r.Context(), id); err != nil {
+				httpjson.WriteErr(w, r, h.Logger, err)
+				return
+			}
+		}
+		if !ok {
 			httpjson.WriteError(w, http.StatusNotFound, httpjson.CodeNotFound, fmt.Sprintf("environment %q not found", id))
 			return
 		}
@@ -317,6 +351,11 @@ func (h *Handler) requireWritable(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		}
+		// The agent of a remote environment checks its own nerdctl.
+		if remote(EnvFrom(r.Context())) {
 			next.ServeHTTP(w, r)
 			return
 		}

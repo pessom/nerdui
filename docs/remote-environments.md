@@ -1,0 +1,102 @@
+# Remote environments
+
+One nerdui server can manage several hosts. Every other host runs a **nerdui agent**: the same
+`nerdui` binary started as `nerdui agent`. The agent connects to the server, and the server
+shows the host as one more environment in the environment selector. See
+[ADR-0062](adr/0062-remote-environments.md).
+
+- The agent opens the connection, so the host needs no open port. It works behind NAT and
+  firewalls; the host only has to reach the server's HTTPS port.
+- Every feature works on the remote host: containers, stacks, images, builds, volumes and
+  their files, networks, the terminal, host metrics.
+- The server checks every request against the user's role first, then sends it to the agent.
+  The audit log stays on the server.
+- The agent keeps running the host's schedules, automatic updates and auto-heal on its own,
+  also while the server is unreachable.
+
+## Requirements
+
+- The same nerdui **major.minor** version on the server and the agents, e.g. 0.4.x everywhere.
+  An agent with another version stays connected, but its environment is unavailable until it is
+  upgraded.
+- On the host: containerd and nerdctl as for a server ([deployment.md](deployment.md)). Take the
+  release archive built for the host's nerdctl version.
+- From the host to the server: HTTPS (port 9443 by default). Through a reverse proxy, it must
+  pass WebSockets ([reverse-proxy.md](reverse-proxy.md)).
+
+## Adding a host
+
+1. On the server, open **Settings → Environments** and choose **Add environment**. You need
+   the `environments:write` permission (administrators have it).
+   - **ID**: used in URLs, e.g. `web-1`: lowercase letters, digits and dashes.
+   - **Name**: shown in the environment selector.
+2. nerdui shows an enrolment command. Its token works once and for one hour.
+3. On the host, install the binary from the release archive and run the command as root:
+
+   ```bash
+   sudo install -m 0755 nerdui /usr/local/bin/nerdui
+   sudo nerdui agent join https://nerdui.example:9443 --token <token> --fingerprint <fingerprint>
+   ```
+
+   `--fingerprint` pins the server's self-signed certificate (ADR-0005). It is left out when the
+   server's certificate is signed by a CA (Let's Encrypt, your own certificate) or a reverse
+   proxy terminates TLS.
+4. Start the agent with the systemd unit from the archive:
+
+   ```bash
+   sudo install -m 0644 deploy/systemd/nerdui-agent.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now nerdui-agent
+   ```
+
+   Settings such as the containerd socket or the data directory go into `/etc/default/nerdui`,
+   as for a server.
+
+The environment shows as online in the selector within a few seconds. `journalctl -u
+nerdui-agent` shows "connected to the server".
+
+`join` stores the agent's key and the server's address in `/var/lib/nerdui/agent.json`, readable
+only by root. Keep this file private: it lets the host act as this environment.
+
+## Status
+
+An environment can be:
+
+- **online**: the agent is connected;
+- **offline**: the agent is not connected; the server shows when it was last seen. Pages of the
+  environment show an error until it is back;
+- **incompatible**: the agent runs another nerdui major.minor; upgrade it.
+
+## Upgrading
+
+Upgrade the server and the agents to the same version: install the new binary on each host and
+restart `nerdui-agent`. While versions differ, the environments of older agents are unavailable.
+
+## Removing a host
+
+On **Settings → Environments**, remove the environment. The server revokes the agent's key and
+closes the connection; the host's containers keep running. On the host, stop the agent:
+
+```bash
+sudo systemctl disable --now nerdui-agent
+```
+
+To connect the host again, create a new token (**New token**, or a new environment) and run
+`nerdui agent join` again.
+
+## Current limits
+
+- Lists of the server's own settings (schedules, webhooks, variables, backup targets,
+  notification channels) show only the server's items. Items of a remote host, such as its
+  schedules, are managed on the agent and will be listed on the server in a later release.
+- The default namespace of a remote environment is taken by the agent when it joins.
+
+## Troubleshooting
+
+- **`enrolment refused: … unknown, used or expired`**: create a new token on the Environments
+  page.
+- **`the server's certificate fingerprint is …, expected …`**: the server's certificate changed
+  (for example, its TLS directory was removed). Create a new token and join again with the new
+  fingerprint.
+- **The environment stays offline**: check `journalctl -u nerdui-agent`. The host must reach the
+  server's URL, including its base path (for example `https://example.com/nerdui`).

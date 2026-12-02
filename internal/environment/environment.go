@@ -21,6 +21,9 @@ const LocalID = "local"
 // Kinds of environments.
 const (
 	KindLocal = "local"
+	// KindAgent is a remote host served by a nerdui agent (ADR-0062); its environment has no
+	// Runtime here: requests are forwarded to the agent.
+	KindAgent = "agent"
 )
 
 // Environment is a managed containerd host.
