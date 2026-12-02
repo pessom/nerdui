@@ -1,6 +1,6 @@
 # 0062. Remote environments: nerdui agents
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-02
 
 ## Context
