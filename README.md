@@ -102,6 +102,7 @@ Details: [docs/development.md](docs/development.md).
 - [Notifications](docs/notifications.md)
 - [Git stacks](docs/git-stacks.md)
 - [Image builds](docs/image-builds.md)
+- [Remote environments](docs/remote-environments.md)
 - [Incoming webhooks](docs/webhooks.md)
 - [Reverse proxy](docs/reverse-proxy.md)
 - [Release process](docs/release.md)

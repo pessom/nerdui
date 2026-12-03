@@ -338,7 +338,11 @@ func (a *Auto) Deploy(ctx context.Context, name string) (jobs.Job, error) {
 		spec.Environment, spec.Namespace = targets[0].env.ID, targets[0].ns
 		spec.Resource = fmt.Sprintf("env/%s/ns/%s/stack/%s", spec.Environment, spec.Namespace, name)
 	} else {
+		// The host's own environment: "local", or the agent's environment (ADR-0062).
 		spec.Environment = environment.LocalID
+		if a.Environments != nil && len(a.Environments.List()) > 0 {
+			spec.Environment = a.Environments.List()[0].ID
+		}
 		spec.Resource = "git/stack/" + name
 	}
 	svc, notifyFn := a.Service, a.Notify

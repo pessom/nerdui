@@ -1994,6 +1994,82 @@ paths:
                     items: { $ref: "#/components/schemas/Environment" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [environments]
+      operationId: createEnvironment
+      summary: Add a remote environment served by a nerdui agent
+      description: |
+        Requires `environments:write` (#69, ADR-0062). Returns a one-time enrolment token, valid
+        for one hour, for `nerdui agent join <server-url> --token … [--fingerprint …]` on the
+        host. The token is shown only here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnvironmentRequest" }
+      responses:
+        "201":
+          description: Environment and its enrolment token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [environment, enrolment]
+                properties:
+                  environment: { $ref: "#/components/schemas/Environment" }
+                  enrolment: { $ref: "#/components/schemas/Enrolment" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/agents/enrol:
+    post:
+      tags: [environments]
+      operationId: enrolAgent
+      summary: Enrol an agent (used by `nerdui agent join`)
+      description: |
+        Public: the one-time token is the credential. The agent sends its Ed25519 public key
+        and later authenticates its tunnel with it (ADR-0062).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, publicKey, version]
+              properties:
+                token: { type: string }
+                publicKey: { type: string, format: byte, description: Ed25519 public key (32 bytes, base64) }
+                version: { type: string, description: nerdui version of the agent }
+      responses:
+        "200":
+          description: The environment the agent serves
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [environment, name, defaultNamespace]
+                properties:
+                  environment: { type: string }
+                  name: { type: string }
+                  defaultNamespace: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+  /api/v1/agents/connect:
+    get:
+      tags: [environments]
+      operationId: connectAgent
+      summary: Tunnel of an enrolled agent (WebSocket)
+      description: |
+        Public: the agent proves its key by signing a challenge, then the connection carries
+        the server's requests to the agent, multiplexed with yamux (ADR-0062).
+      security: []
+      parameters:
+        - { name: environment, in: query, required: true, schema: { type: string } }
+      responses:
+        "101": { description: Switching to WebSocket }
+        "401": { $ref: "#/components/responses/Error" }
   /api/v1/compose-schema:
     get:
       tags: [stacks]
@@ -2015,13 +2091,72 @@ paths:
       tags: [environments]
       operationId: getEnvironment
       summary: Environment with live connectivity status and runtime versions
-      description: "Requires `system:read`. Always 200 for a known environment; `status` tells whether containerd is reachable."
+      description: |
+        Requires `system:read`. Always 200 for a known environment; `status` tells whether
+        containerd is reachable. For a remote environment it is `unavailable` with `error`
+        while its agent is not enrolled, not connected or runs another nerdui version.
+
+        Other requests for a remote environment are authorized by the server and answered by
+        its agent; while the agent is offline they fail with 503 (ADR-0062).
       responses:
         "200":
           description: Environment status
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EnvironmentStatus" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [environments]
+      operationId: updateEnvironment
+      summary: Rename a remote environment or change its default namespace
+      description: "Requires `environments:write`. Only remote environments can be changed."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnvironmentRequest" }
+      responses:
+        "200":
+          description: Environment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Environment" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [environments]
+      operationId: deleteEnvironment
+      summary: Remove a remote environment
+      description: |
+        Requires `environments:write`. Revokes the agent's key and closes its tunnel. The
+        host's containers keep running; the agent can be enrolled again with a new environment.
+      responses:
+        "204": { description: Removed }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/enrolment:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    post:
+      tags: [environments]
+      operationId: newEnvironmentEnrolment
+      summary: New enrolment token for a remote environment
+      description: |
+        Requires `environments:write`. For an expired token or a reinstalled agent; the
+        enrolled agent keeps working until the new token is used.
+      responses:
+        "201":
+          description: Enrolment token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Enrolment" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -5296,8 +5431,39 @@ components:
       properties:
         id: { type: string, examples: ["local"] }
         name: { type: string }
-        kind: { type: string, enum: [local] }
+        kind: { type: string, enum: [local, agent], description: "`agent` for remote environments (ADR-0062)" }
         defaultNamespace: { type: string }
+        agent: { $ref: "#/components/schemas/AgentInfo" }
+    AgentInfo:
+      type: object
+      description: The agent of a remote environment.
+      required: [enrolled, online, compatible]
+      properties:
+        enrolled: { type: boolean, description: An agent joined with the enrolment token }
+        online: { type: boolean }
+        compatible: { type: boolean, description: False while a connected agent runs another nerdui major.minor }
+        version: { type: string }
+        lastSeenAt: { type: string, format: date-time }
+    EnvironmentRequest:
+      type: object
+      required: [name]
+      properties:
+        id:
+          type: string
+          description: "For creation: 1–32 lowercase letters, digits and dashes; not `local`"
+        name: { type: string, maxLength: 100 }
+        defaultNamespace: { type: string, description: "Empty for `default`" }
+    Enrolment:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { type: string, description: Shown once }
+        expiresAt: { type: string, format: date-time }
+        fingerprint:
+          type: string
+          description: >-
+            SHA-256 of the server's self-signed certificate for `--fingerprint`; absent when the
+            certificate is signed by a CA or TLS is terminated by a proxy
     EnvironmentStatus:
       allOf:
         - $ref: "#/components/schemas/Environment"
@@ -5974,7 +6140,7 @@ components:
     Permission:
       type: string
       description: An authorization action (ADR-0009)
-      enum: [jobs:read, containers:read, containers:operate, containers:write, containers:exec, images:read, images:write, volumes:read, volumes:write, networks:read, networks:write, stacks:read, stacks:write, stacks:deploy, namespaces:read, namespaces:write, system:read, system:prune, registries:read, registries:write, users:read, users:write, settings:read, settings:write, audit:read]
+      enum: [jobs:read, containers:read, containers:operate, containers:write, containers:exec, images:read, images:write, volumes:read, volumes:write, networks:read, networks:write, stacks:read, stacks:write, stacks:deploy, namespaces:read, namespaces:write, system:read, system:prune, registries:read, registries:write, users:read, users:write, settings:read, settings:write, audit:read, environments:write]
     GitCommit:
       type: object
       required: [hash, message, author, date]

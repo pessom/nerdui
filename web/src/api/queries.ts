@@ -7,6 +7,7 @@ import { api, setCsrfToken, unwrap, type components } from "./client";
 export type SessionResponse = components["schemas"]["SessionResponse"];
 export type EnvironmentStatus = components["schemas"]["EnvironmentStatus"];
 export type Environment = components["schemas"]["Environment"];
+export type Enrolment = components["schemas"]["Enrolment"];
 export type VersionResponse = components["schemas"]["VersionResponse"];
 
 /** Query keys. Everything of an environment lives under ["env", id] (invalidated by events). */

@@ -27,6 +27,16 @@ type Guard struct {
 	logger     *slog.Logger
 	// Auditor, when set, receives state-changing requests, terminal sessions and denials (#79).
 	Auditor Auditor
+	// wrap runs around protected handlers after authorization (see Wrapped).
+	wrap func(http.Handler) http.Handler
+}
+
+// Wrapped returns a copy of g whose protected handlers run through wrap once the request is
+// authorized, e.g. to forward requests of remote environments to their agents (ADR-0062).
+func (g *Guard) Wrapped(wrap func(http.Handler) http.Handler) *Guard {
+	c := *g
+	c.wrap = wrap
+	return &c
 }
 
 // AuditRecord describes one audited request.
@@ -107,7 +117,11 @@ func (g *Guard) Protect(action Action, h http.HandlerFunc) *Protected {
 	if !Known(action) {
 		panic(fmt.Sprintf("authz: action %q is not in the catalog", action))
 	}
-	return &Protected{Action: action, guard: g, next: h}
+	var next http.Handler = h
+	if g.wrap != nil {
+		next = g.wrap(h)
+	}
+	return &Protected{Action: action, guard: g, next: next}
 }
 
 // ServeHTTP implements http.Handler.

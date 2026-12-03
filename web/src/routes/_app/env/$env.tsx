@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The nerdui Authors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { Badge, Group, Select, Tooltip } from "@mantine/core";
+import { Alert, Badge, Group, Select, Text, Tooltip } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -12,6 +12,8 @@ import {
   versionQuery,
 } from "../../../api/queries";
 import { RuntimeBanners } from "../../../components/RuntimeBanners";
+import { Time } from "../../../components/Time";
+import { agentState } from "../../../features/environments/agent";
 import { useEnvEvents } from "../../../hooks/useEnvEvents";
 import {
   ALL_NAMESPACES,
@@ -94,8 +96,10 @@ function EnvLayout() {
     if (v !== ALL_NAMESPACES) rememberNamespace(env, v);
     void navigate({ to: ".", search: (prev) => ({ ...prev, ns: v }) });
   };
+  // A remote environment whose agent is not reachable (ADR-0062): nothing to show but why.
+  const agentDown = status.data?.kind === "agent" && status.data.status === "unavailable";
   const containerdDown =
-    events.containerd === "disconnected" || status.data?.status === "unavailable";
+    !agentDown && (events.containerd === "disconnected" || status.data?.status === "unavailable");
 
   return (
     <>
@@ -105,10 +109,16 @@ function EnvLayout() {
           w={200}
           allowDeselect={false}
           value={env}
-          data={(envs.data ?? [{ id: env, name: env }]).map((e) => ({
-            value: e.id,
-            label: e.name,
-          }))}
+          data={(envs.data ?? [{ id: env, name: env }]).map((e) => {
+            const state = "kind" in e ? agentState(e) : undefined;
+            return {
+              value: e.id,
+              label:
+                state && state.label !== "online" && state.label !== "this server"
+                  ? `${e.name} (${state.label})`
+                  : e.name,
+            };
+          })}
           onChange={(v) => v && navigate({ to: "/env/$env", params: { env: v }, search: {} })}
         />
         {!overview && (
@@ -135,7 +145,18 @@ function EnvLayout() {
         acme={version.data?.acme}
         warnings={status.data?.warnings}
       />
-      {!leavingAll && <Outlet />}
+      {agentDown && status.data ? (
+        <Alert color="red" title={`${status.data.name} is unavailable`}>
+          <Text size="sm">{status.data.error}</Text>
+          {status.data.agent?.lastSeenAt && (
+            <Text size="sm" mt="xs">
+              Last seen <Time value={status.data.agent.lastSeenAt} />.
+            </Text>
+          )}
+        </Alert>
+      ) : (
+        !leavingAll && <Outlet />
+      )}
     </>
   );
 }

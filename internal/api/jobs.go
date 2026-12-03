@@ -28,9 +28,13 @@ func (h *Handler) jobRoutes(r chi.Router, g *authz.Guard) {
 	r.Method(http.MethodPost, "/jobs/{id}/cancel", g.Protect(authz.JobsRead, h.cancelJob(g)))
 }
 
-// visibleJob returns the job when the caller may see it; otherwise it answers 404.
+// visibleJob returns the job when the caller may see it; otherwise it answers 404. A job of a
+// remote environment is forwarded to its agent, which answers instead (ADR-0062).
 func (h *Handler) visibleJob(w http.ResponseWriter, r *http.Request, g *authz.Guard) (jobs.Job, bool) {
 	j, ok := h.Jobs.Get(chi.URLParam(r, "id"))
+	if !ok && h.forwardJob(w, r, g) {
+		return jobs.Job{}, false
+	}
 	if !ok || !g.Allowed(r, authz.Action(j.Action)) {
 		httpjson.WriteError(w, http.StatusNotFound, httpjson.CodeNotFound, "job not found")
 		return jobs.Job{}, false
@@ -44,6 +48,11 @@ func (h *Handler) listJobs(g *authz.Guard) http.HandlerFunc {
 		for _, j := range h.Jobs.List() {
 			if g.Allowed(r, authz.Action(j.Action)) {
 				out = append(out, j)
+			}
+		}
+		for _, j := range h.agentJobs(r.Context()) {
+			if g.Allowed(r, authz.Action(j.Action)) {
+				out = append(out, j.Job)
 			}
 		}
 		httpjson.Write(w, http.StatusOK, map[string]any{"jobs": out})

@@ -62,6 +62,9 @@ const (
 	SettingsRead    Action = "settings:read"
 	SettingsWrite   Action = "settings:write"
 	AuditRead       Action = "audit:read" // the audit log (#79)
+	// EnvironmentsWrite adds, changes and removes remote environments and enrols their
+	// agents (#69, ADR-0062). Listing environments needs only system:read.
+	EnvironmentsWrite Action = "environments:write"
 )
 
 var catalog = []Action{
@@ -73,6 +76,7 @@ var catalog = []Action{
 	NamespacesRead, NamespacesWrite,
 	SystemRead, SystemPrune,
 	RegistriesRead, RegistriesWrite, UsersRead, UsersWrite, SettingsRead, SettingsWrite, AuditRead,
+	EnvironmentsWrite,
 }
 
 // All returns every known action.
@@ -99,7 +103,7 @@ var Always = []Action{SessionSelf, JobsRead}
 // adminArea reports whether a belongs to administration: users, settings and the audit log.
 func adminArea(a Action) bool {
 	switch a {
-	case UsersRead, UsersWrite, SettingsRead, SettingsWrite, AuditRead:
+	case UsersRead, UsersWrite, SettingsRead, SettingsWrite, AuditRead, EnvironmentsWrite:
 		return true
 	}
 	return false
