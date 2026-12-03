@@ -26,7 +26,7 @@ shows the host as one more environment in the environment selector. See
 
 ## Adding a host
 
-1. On the server, open **Settings → Environments** and choose **Add environment**. You need
+1. On the server, open **Environments** in the side menu and choose **Add environment**. You need
    the `environments:write` permission (administrators have it).
    - **ID**: used in URLs, e.g. `web-1`: lowercase letters, digits and dashes.
    - **Name**: shown in the environment selector.
@@ -74,7 +74,7 @@ restart `nerdui-agent`. While versions differ, the environments of older agents 
 
 ## Removing a host
 
-On **Settings → Environments**, remove the environment. The server revokes the agent's key and
+On the **Environments** page, remove the environment. The server revokes the agent's key and
 closes the connection; the host's containers keep running. On the host, stop the agent:
 
 ```bash

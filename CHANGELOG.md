@@ -7,15 +7,35 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.3.0-alpha.3] - 2026-12-03
+
+Third pre-release of 0.3. Highlights:
+
+- remote environments: manage other hosts through `nerdui agent`, without opening a port on them;
+- web build dependency updates closing 17 Dependabot alerts in a development-only package.
+
 ### Added
 
 - Remote environments (#69, #70, ADR-0062): other hosts run `nerdui agent`, which connects to
   the server (no open port, works behind NAT) and serves the host's containers, stacks, images,
-  volumes and networks through that connection. Add an environment with
-  `POST /api/v1/environments` to get a one-time `nerdui agent join` command; the server checks
-  every request against the user's role before sending it to the agent. New permission
-  `environments:write`; systemd unit `deploy/systemd/nerdui-agent.service`; guide
+  volumes and networks through that connection. Add an environment on the new Environments
+  page (or `POST /api/v1/environments`) to get a one-time `nerdui agent join` command; the
+  server checks every request against the user's role before sending it to the agent. New
+  permission `environments:write`; systemd unit `deploy/systemd/nerdui-agent.service`; guide
   [docs/remote-environments.md](docs/remote-environments.md).
+
+### Security
+
+- The web build's license check now uses tar 8 (17 Dependabot alerts, all fixed only in tar 8).
+  tar is used only by that check and is not part of the release.
+- Dependency updates: cbor 2.10.0, goose 3.30.2 and web development tools.
+
+### Upgrade notes
+
+- Database migration 23 (environments) is applied on start, with a backup
+  (`nerdui.db.bak-v22-…`). An older nerdui refuses to start on the migrated database; to go
+  back, restore that backup.
+- Server and agents must run the same major.minor version.
 
 ## [0.3.0-alpha.2] - 2026-12-01
 
@@ -650,7 +670,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.2...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.3...HEAD
+[0.3.0-alpha.3]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.2...v0.3.0-alpha.3
 [0.3.0-alpha.2]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.1...v0.3.0-alpha.2
 [0.3.0-alpha.1]: https://github.com/pessom/nerdui/compare/v0.2.0...v0.3.0-alpha.1
 [0.2.0]: https://github.com/pessom/nerdui/compare/v0.2.0-alpha.2...v0.2.0
