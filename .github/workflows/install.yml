@@ -30,7 +30,7 @@ jobs:
           - { arch: amd64, runner: ubuntu-24.04 }
           - { arch: arm64, runner: ubuntu-24.04-arm }
     env:
-      NERDCTL_VERSION: "2.4.2"
+      NERDCTL_VERSION: "2.4.3"
       GH_TOKEN: ${{ github.token }}
     steps:
       # The checkout only provides scripts/nfr-bench.sh: nerdui itself comes from the release.

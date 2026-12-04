@@ -7,6 +7,13 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Changed
+
+- The nerdctl 2.4 build links nerdctl 2.4.3 and containerd 2.4.3 (bug fixes: `nerdctl tag` with
+  an image ID as the source, bind mount propagation, a hang after a failed file store lock).
+  CI tests nerdctl 2.4.3 and containerd 2.3.8. nerdctl 2.4.x hosts keep working with any 2.4
+  build.
+
 ## [0.3.0-alpha.3] - 2026-12-03
 
 Third pre-release of 0.3. Highlights:
