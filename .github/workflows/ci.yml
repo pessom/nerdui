@@ -146,12 +146,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - nerdctl: { minor: "2.4", version: "2.4.2", goflags: "" }
-            containerd: { minor: "2.3", version: "2.3.7" } # LTS
-          - nerdctl: { minor: "2.4", version: "2.4.2", goflags: "" }
+          - nerdctl: { minor: "2.4", version: "2.4.3", goflags: "" }
+            containerd: { minor: "2.3", version: "2.3.8" } # LTS
+          - nerdctl: { minor: "2.4", version: "2.4.3", goflags: "" }
             containerd: { minor: "2.4", version: "" } # bundled with nerdctl-full
           - nerdctl: { minor: "2.3", version: "2.3.5", goflags: "-modfile=go.nerdctl-2.3.mod" }
-            containerd: { minor: "2.3", version: "2.3.7" } # nerdctl 2.3 supports containerd <= 2.3
+            containerd: { minor: "2.3", version: "2.3.8" } # nerdctl 2.3 supports containerd <= 2.3
     env:
       NERDCTL_VERSION: ${{ matrix.nerdctl.version }}
       CONTAINERD_VERSION: ${{ matrix.containerd.version }}
