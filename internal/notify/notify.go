@@ -219,6 +219,9 @@ type Service struct {
 	Client *http.Client
 	Logger *slog.Logger
 	Now    func() time.Time
+	// Deliver, when set, takes the events instead of the channels: an agent hands them to the
+	// server, which sends them to its channels (ADR-0062).
+	Deliver func(Event)
 
 	once   sync.Once
 	queue  chan Event
@@ -304,6 +307,10 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 func (s *Service) dispatch(ctx context.Context, ev Event) {
+	if s.Deliver != nil {
+		s.Deliver(ev)
+		return
+	}
 	rows, err := s.Store.ListNotificationChannels(ctx)
 	if err != nil {
 		s.log().Error("list notification channels", "error", err)

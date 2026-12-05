@@ -181,13 +181,14 @@ func httpClient(fingerprint string) *http.Client {
 }
 
 // Run keeps the tunnel to the server and serves handler over it until ctx ends, reconnecting
-// with backoff. handler is nerdui's API in agent mode.
-func Run(ctx context.Context, s State, version string, handler http.Handler, logger *slog.Logger) error {
+// with backoff. handler is nerdui's API in agent mode; outbox, when set, sends the agent's
+// reports while the tunnel is up.
+func Run(ctx context.Context, s State, version string, handler http.Handler, outbox *Outbox, logger *slog.Logger) error {
 	key := ed25519.NewKeyFromSeed(s.PrivateKey)
 	backoff := time.Second
 	for {
 		start := time.Now()
-		err := serve(ctx, s, key, version, handler, logger)
+		err := serve(ctx, s, key, version, handler, outbox, logger)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -212,7 +213,7 @@ type refusedError struct{ msg string }
 
 func (e refusedError) Error() string { return "refused by the server: " + e.msg }
 
-func serve(ctx context.Context, s State, key ed25519.PrivateKey, version string, handler http.Handler, logger *slog.Logger) error {
+func serve(ctx context.Context, s State, key ed25519.PrivateKey, version string, handler http.Handler, outbox *Outbox, logger *slog.Logger) error {
 	u := s.Server + ConnectPath + "?environment=" + url.QueryEscape(s.Environment)
 	u = "ws" + strings.TrimPrefix(u, "http")
 	dialCtx, cancel := context.WithTimeout(ctx, handshakeTimeout)
@@ -249,6 +250,9 @@ func serve(ctx context.Context, s State, key ed25519.PrivateKey, version string,
 	}
 	defer func() { _ = session.Close() }()
 	logger.Info("connected to the server", "server", s.Server, "environment", s.Environment)
+	if outbox != nil {
+		go outbox.run(ctx, session)
+	}
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second,
 		BaseContext: func(_ net.Listener) context.Context { return ctx }}
 	go func() {
