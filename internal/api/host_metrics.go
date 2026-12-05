@@ -23,6 +23,8 @@ var hostRanges = map[string]time.Duration{"1h": time.Hour, "6h": 6 * time.Hour, 
 // Host metrics and their alert thresholds (#64, ADR-0054). The sampler reads the host nerdui
 // runs on, which is the local environment's.
 func (h *Handler) hostMetricRoutes(r chi.Router, g *authz.Guard) {
+	// A remote host's thresholds are kept and checked by its agent (ADR-0062).
+	g = g.Wrapped(h.forwardByEnvironment)
 	r.Method(http.MethodGet, "/settings/host-alerts", g.Protect(authz.SettingsRead, h.getHostAlerts))
 	r.Method(http.MethodPut, "/settings/host-alerts", g.Protect(authz.SettingsWrite, h.putHostAlerts))
 }

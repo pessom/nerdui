@@ -23,6 +23,9 @@ func (h *Handler) backupTargetRoutes(r chi.Router, g *authz.Guard) {
 	if h.VolumeBackups == nil {
 		return
 	}
+	// Backup targets of a remote environment live on its agent, which writes the archives
+	// (ADR-0062).
+	g = g.Wrapped(h.forwardByEnvironment)
 	r.Method(http.MethodGet, "/backup-targets", g.Protect(authz.SettingsRead, h.listBackupTargets))
 	r.Method(http.MethodPost, "/backup-targets", g.Protect(authz.SettingsWrite, h.createBackupTarget))
 	r.Method(http.MethodPut, "/backup-targets/{id}", g.Protect(authz.SettingsWrite, h.updateBackupTarget))

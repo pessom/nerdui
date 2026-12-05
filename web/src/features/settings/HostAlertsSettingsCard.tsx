@@ -21,7 +21,7 @@ import { api, unwrap, type components } from "../../api/client";
 type Alerts = components["schemas"]["HostAlerts"];
 type Metric = keyof Alerts;
 
-const hostAlertsKey = ["settings", "host-alerts"] as const;
+const hostAlertsKey = (env: string) => ["settings", "host-alerts", env] as const;
 
 const rows: { metric: Metric; label: string; minutes: boolean }[] = [
   { metric: "cpu", label: "CPU", minutes: true },
@@ -29,11 +29,15 @@ const rows: { metric: Metric; label: string; minutes: boolean }[] = [
   { metric: "disk", label: "Each disk", minutes: false },
 ];
 
-/** Thresholds of host usage that send a host.alert notification (#64). */
-export function HostAlertsSettingsCard() {
+/**
+ * Thresholds of host usage that send a host.alert notification (#64). A remote host's are
+ * checked by its agent (ADR-0062).
+ */
+export function HostAlertsSettingsCard({ env }: { env: string }) {
   const alerts = useQuery({
-    queryKey: hostAlertsKey,
-    queryFn: () => unwrap(api.GET("/api/v1/settings/host-alerts")),
+    queryKey: hostAlertsKey(env),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/settings/host-alerts", { params: { query: { environment: env } } })),
   });
   return (
     <Paper withBorder p="md" component="section" aria-label="Host alerts">
@@ -44,19 +48,25 @@ export function HostAlertsSettingsCard() {
           back. Channels receive them with the <b>Host usage above a threshold</b> event.
         </Text>
         {alerts.isError && <Alert color="red">{alerts.error.message}</Alert>}
-        {alerts.data && <Form initial={alerts.data} />}
+        {alerts.data && <Form env={env} initial={alerts.data} />}
       </Stack>
     </Paper>
   );
 }
 
-function Form({ initial }: { initial: Alerts }) {
+function Form({ env, initial }: { env: string; initial: Alerts }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState(initial);
   const save = useMutation({
-    mutationFn: () => unwrap(api.PUT("/api/v1/settings/host-alerts", { body: form })),
+    mutationFn: () =>
+      unwrap(
+        api.PUT("/api/v1/settings/host-alerts", {
+          params: { query: { environment: env } },
+          body: form,
+        }),
+      ),
     onSuccess: (data) => {
-      queryClient.setQueryData(hostAlertsKey, data);
+      queryClient.setQueryData(hostAlertsKey(env), data);
       notifications.show({ message: "Host alerts saved" });
     },
     onError: (e) => notifications.show({ color: "red", title: "Cannot save", message: e.message }),

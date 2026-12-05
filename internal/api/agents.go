@@ -97,18 +97,7 @@ func (h *Handler) forwardRemote(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if h.Agents == nil {
-			httpjson.WriteError(w, http.StatusServiceUnavailable, httpjson.CodeUnavailable, "remote environments are disabled")
-			return
-		}
-		st := h.Agents.Status(e.ID)
-		if st.Online && !st.Compatible {
-			httpjson.WriteError(w, http.StatusServiceUnavailable, httpjson.CodeUnavailable,
-				fmt.Sprintf("environment %q: the agent runs nerdui %s, the server %s; upgrade the agent", e.ID, st.Version, h.Agents.Version))
-			return
-		}
-		s, _ := auth.SubjectFromRequest(r)
-		h.Agents.Forward(w, r, e.ID, strconv.FormatInt(s.UserID, 10), s.Username)
+		h.forwardTo(w, r, e)
 	})
 }
 

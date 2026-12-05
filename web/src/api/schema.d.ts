@@ -399,7 +399,14 @@ export interface paths {
     };
     "/api/v1/settings/host-alerts": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -969,14 +976,22 @@ export interface paths {
     };
     "/api/v1/schedules": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         /**
          * Scheduled jobs
-         * @description Requires `settings:read` (#82, ADR-0048).
+         * @description Requires `settings:read` (#82, ADR-0048). Without `environment`, the server's schedules
+         *     and those of every online agent (ADR-0062), each with its environment.
          */
         get: operations["listSchedules"];
         put?: never;
@@ -994,7 +1009,14 @@ export interface paths {
     };
     "/api/v1/schedules/{id}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -1020,7 +1042,14 @@ export interface paths {
     };
     "/api/v1/schedules/{id}/run": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -1042,7 +1071,14 @@ export interface paths {
     };
     "/api/v1/schedules/{id}/runs": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -1064,7 +1100,14 @@ export interface paths {
     };
     "/api/v1/variables": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1085,7 +1128,14 @@ export interface paths {
     };
     "/api/v1/variables/{var}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 /** @description Variable name */
@@ -1112,7 +1162,14 @@ export interface paths {
     };
     "/api/v1/backup-targets": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1136,7 +1193,14 @@ export interface paths {
     };
     "/api/v1/backup-targets/{id}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -1162,7 +1226,14 @@ export interface paths {
     };
     "/api/v1/backup-targets/{id}/test": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -4355,6 +4426,11 @@ export interface components {
             /** @description Host problems the runtime does not report (ADR-0060), local hosts only. apparmor_signals: AppArmor denies signals inside containers (Linux 7 with kernel.apparmor_restrict_unprivileged_unconfined=1); images that switch user with gosu hang at start. Not reported once nerdctl is 2.4.3 or later and its nerdctl-default profile was loaded after that nerdctl was installed. */
             warnings?: "apparmor_signals"[];
         };
+        UnavailableEnvironment: {
+            environment: string;
+            /** @description Why its items are missing, e.g. the agent is offline */
+            error: string;
+        };
         BuilderStatus: {
             available: boolean;
             /** @description BuildKit address used */
@@ -5648,6 +5724,12 @@ export interface components {
         UserId: number;
         /** @description Environment ID */
         Env: string;
+        /**
+         * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+         *     on its agent and the request is forwarded there; without it, the server's own items.
+         *     For a JSON body, its `environment` field counts when the parameter is absent.
+         */
+        ItemEnvironment: string;
         /** @description containerd namespace; defaults to the environment's default namespace */
         Namespace: string;
         /** @description Full container ID (prefixes and names are not resolved) */
@@ -6264,7 +6346,14 @@ export interface operations {
     };
     getHostAlerts: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6286,7 +6375,14 @@ export interface operations {
     };
     putHostAlerts: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7226,7 +7322,14 @@ export interface operations {
     };
     listSchedules: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7241,6 +7344,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         schedules: components["schemas"]["Schedule"][];
+                        /** @description Remote environments whose schedules could not be listed. */
+                        unavailable?: components["schemas"]["UnavailableEnvironment"][];
                     };
                 };
             };
@@ -7250,7 +7355,14 @@ export interface operations {
     };
     createSchedule: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7278,7 +7390,14 @@ export interface operations {
     };
     updateSchedule: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -7309,7 +7428,14 @@ export interface operations {
     };
     deleteSchedule: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -7332,7 +7458,14 @@ export interface operations {
     };
     runSchedule: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -7362,7 +7495,14 @@ export interface operations {
     };
     listScheduleRuns: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -7389,7 +7529,14 @@ export interface operations {
     };
     listGlobalVariables: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7403,7 +7550,14 @@ export interface operations {
     };
     putGlobalVariable: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 /** @description Variable name */
@@ -7421,7 +7575,14 @@ export interface operations {
     };
     deleteGlobalVariable: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 /** @description Variable name */
@@ -7445,7 +7606,14 @@ export interface operations {
     };
     listBackupTargets: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7469,7 +7637,14 @@ export interface operations {
     };
     createBackupTarget: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7497,7 +7672,14 @@ export interface operations {
     };
     updateBackupTarget: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -7528,7 +7710,14 @@ export interface operations {
     };
     deleteBackupTarget: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -7552,7 +7741,14 @@ export interface operations {
     };
     testBackupTarget: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;

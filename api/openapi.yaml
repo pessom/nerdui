@@ -504,6 +504,8 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /api/v1/settings/host-alerts:
+    parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
     get:
       tags: [settings]
       operationId: getHostAlerts
@@ -1238,11 +1240,15 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
   /api/v1/schedules:
+    parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
     get:
       tags: [settings]
       operationId: listSchedules
       summary: Scheduled jobs
-      description: Requires `settings:read` (#82, ADR-0048).
+      description: |
+        Requires `settings:read` (#82, ADR-0048). Without `environment`, the server's schedules
+        and those of every online agent (ADR-0062), each with its environment.
       responses:
         "200":
           description: Schedules
@@ -1253,6 +1259,10 @@ paths:
                 required: [schedules]
                 properties:
                   schedules: { type: array, items: { $ref: "#/components/schemas/Schedule" } }
+                  unavailable:
+                    type: array
+                    description: Remote environments whose schedules could not be listed.
+                    items: { $ref: "#/components/schemas/UnavailableEnvironment" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
     post:
@@ -1279,6 +1289,7 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
   /api/v1/schedules/{id}:
     parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
       - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
     put:
       tags: [settings]
@@ -1313,6 +1324,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
   /api/v1/schedules/{id}/run:
     parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
       - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
     post:
       tags: [settings]
@@ -1337,6 +1349,7 @@ paths:
         "503": { $ref: "#/components/responses/Error" }
   /api/v1/schedules/{id}/runs:
     parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
       - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
     get:
       tags: [settings]
@@ -1357,6 +1370,8 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /api/v1/variables:
+    parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
     get:
       tags: [settings]
       operationId: listGlobalVariables
@@ -1370,6 +1385,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
   /api/v1/variables/{var}:
     parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
       - $ref: "#/components/parameters/VariableName"
     put:
       tags: [settings]
@@ -1393,6 +1409,8 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /api/v1/backup-targets:
+    parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
     get:
       tags: [settings]
       operationId: listBackupTargets
@@ -1432,6 +1450,7 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
   /api/v1/backup-targets/{id}:
     parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
       - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
     put:
       tags: [settings]
@@ -1467,6 +1486,7 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
   /api/v1/backup-targets/{id}/test:
     parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
       - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
     post:
       tags: [settings]
@@ -4879,6 +4899,15 @@ components:
       required: true
       schema: { type: string, examples: ["local"] }
       description: Environment ID
+    ItemEnvironment:
+      name: environment
+      in: query
+      required: false
+      schema: { type: string, examples: ["local", "web-1"] }
+      description: |
+        Environment whose items are meant (ADR-0062). The items of a remote environment live
+        on its agent and the request is forwarded there; without it, the server's own items.
+        For a JSON body, its `environment` field counts when the parameter is absent.
     Namespace:
       name: namespace
       in: query
@@ -5488,6 +5517,12 @@ components:
                 gosu hang at start. Not reported once nerdctl is 2.4.3 or later and its
                 nerdctl-default profile was loaded after that nerdctl was installed.
               items: { type: string, enum: [apparmor_signals] }
+    UnavailableEnvironment:
+      type: object
+      required: [environment, error]
+      properties:
+        environment: { type: string }
+        error: { type: string, description: "Why its items are missing, e.g. the agent is offline" }
     BuilderStatus:
       type: object
       required: [available]

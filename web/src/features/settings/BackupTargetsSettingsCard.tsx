@@ -27,33 +27,38 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, unwrap, unwrapEmpty } from "../../api/client";
 import {
+  backupTargetsKey,
   backupTargetsQuery,
   describeTarget,
   type BackupTarget,
   type BackupTargetInput,
 } from "../volumes/backups";
 
-/** Targets of volume backups: host directories and S3 buckets (#59, ADR-0050). */
-export function BackupTargetsSettingsCard() {
+/**
+ * Targets of volume backups: host directories and S3 buckets (#59, ADR-0050). Each environment
+ * has its own; a remote one's are kept by its agent, which writes the archives (ADR-0062).
+ */
+export function BackupTargetsSettingsCard({ env }: { env: string }) {
   const queryClient = useQueryClient();
-  const targets = useQuery(backupTargetsQuery);
+  const targets = useQuery(backupTargetsQuery(env));
+  const query = { environment: env };
   const [editing, setEditing] = useState<BackupTarget | "new" | null>(null);
   const [removing, setRemoving] = useState<BackupTarget | null>(null);
   const remove = useMutation({
     mutationFn: (id: number) =>
-      unwrapEmpty(api.DELETE("/api/v1/backup-targets/{id}", { params: { path: { id } } })),
+      unwrapEmpty(api.DELETE("/api/v1/backup-targets/{id}", { params: { path: { id }, query } })),
     onSuccess: () => {
       setRemoving(null);
-      void queryClient.invalidateQueries({ queryKey: backupTargetsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: backupTargetsKey(env) });
     },
     onError: (e) =>
       notifications.show({ color: "red", title: "Cannot delete", message: e.message }),
   });
   const test = useMutation({
     mutationFn: (t: BackupTarget) =>
-      unwrap(api.POST("/api/v1/backup-targets/{id}/test", { params: { path: { id: t.id } } })).then(
-        (r) => ({ ...r, name: t.name }),
-      ),
+      unwrap(
+        api.POST("/api/v1/backup-targets/{id}/test", { params: { path: { id: t.id }, query } }),
+      ).then((r) => ({ ...r, name: t.name })),
     onSuccess: (r) =>
       notifications.show(
         r.ok
@@ -154,6 +159,7 @@ export function BackupTargetsSettingsCard() {
       </Stack>
       {editing && (
         <TargetDialog
+          env={env}
           target={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
         />
@@ -183,7 +189,16 @@ export function BackupTargetsSettingsCard() {
   );
 }
 
-function TargetDialog({ target, onClose }: { target: BackupTarget | null; onClose: () => void }) {
+function TargetDialog({
+  env,
+  target,
+  onClose,
+}: {
+  env: string;
+  target: BackupTarget | null;
+  onClose: () => void;
+}) {
+  const query = { environment: env };
   const queryClient = useQueryClient();
   const [form, setForm] = useState<BackupTargetInput>(() => ({
     name: target?.name ?? "",
@@ -203,12 +218,15 @@ function TargetDialog({ target, onClose }: { target: BackupTarget | null; onClos
           : { name: form.name, kind: "s3", s3, secretKey: form.secretKey };
       return target
         ? unwrap(
-            api.PUT("/api/v1/backup-targets/{id}", { params: { path: { id: target.id } }, body }),
+            api.PUT("/api/v1/backup-targets/{id}", {
+              params: { path: { id: target.id }, query },
+              body,
+            }),
           )
-        : unwrap(api.POST("/api/v1/backup-targets", { body }));
+        : unwrap(api.POST("/api/v1/backup-targets", { params: { query }, body }));
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: backupTargetsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: backupTargetsKey(env) });
       onClose();
     },
   });

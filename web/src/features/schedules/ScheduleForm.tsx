@@ -26,6 +26,7 @@ import {
   describeCron,
   kindLabels,
   needsEnvironment,
+  scheduleQuery,
   needsNamespace,
   targetKinds,
   type Schedule,
@@ -79,21 +80,27 @@ export function ScheduleForm({
 }) {
   const queryClient = useQueryClient();
   const envs = useQuery(environmentsQuery);
-  const targets = useQuery({ ...backupTargetsQuery, enabled: opened });
   const [form, setForm] = useState<ScheduleInput>(() => initial(schedule));
+  const targets = useQuery({
+    ...backupTargetsQuery(form.environment || "local"),
+    enabled: opened && form.kind === "volume.backup",
+  });
   const set = (patch: Partial<ScheduleInput>) => setForm((f) => ({ ...f, ...patch }));
   const setOption = (patch: Partial<NonNullable<ScheduleInput["options"]>>) =>
     setForm((f) => ({ ...f, options: { ...f.options, ...patch } }));
+  // A schedule stays where it was created: the server, or a remote environment's agent.
   const save = useMutation({
-    mutationFn: () =>
-      schedule
+    mutationFn: () => {
+      const body = needsEnvironment(form.kind) ? form : { ...form, environment: "" };
+      return schedule
         ? unwrap(
             api.PUT("/api/v1/schedules/{id}", {
-              params: { path: { id: schedule.id } },
-              body: form,
+              params: { path: { id: schedule.id }, query: scheduleQuery(schedule) },
+              body,
             }),
           )
-        : unwrap(api.POST("/api/v1/schedules", { body: form })),
+        : unwrap(api.POST("/api/v1/schedules", { params: { query: scheduleQuery(body) }, body }));
+    },
     onSuccess: (s) => {
       void queryClient.invalidateQueries({ queryKey: schedulesKey });
       notifications.show({ color: "teal", message: `Schedule ${s.name} saved` });
@@ -136,8 +143,12 @@ export function ScheduleForm({
                 label="Environment"
                 data={(envs.data ?? []).map((e) => ({ value: e.id, label: e.name }))}
                 value={form.environment}
-                onChange={(v) => v && set({ environment: v })}
+                onChange={(v) =>
+                  v && set({ environment: v, options: { ...o, targetId: undefined } })
+                }
                 allowDeselect={false}
+                disabled={!!schedule}
+                description={schedule ? "Kept where the schedule was created" : undefined}
               />
               {needsNamespace(kind) && (
                 <TextInput

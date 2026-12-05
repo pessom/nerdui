@@ -84,11 +84,32 @@ sudo systemctl disable --now nerdui-agent
 To connect the host again, create a new token (**New token**, or a new environment) and run
 `nerdui agent join` again.
 
+## Settings and schedules of a remote host
+
+A remote host keeps its own items in the agent's database, and the agent runs them, also while
+the server is unreachable:
+
+- **Schedules**: the Schedules page lists the server's schedules and those of every online
+  agent, each with its environment. A new schedule goes to the environment chosen in it; it
+  cannot be moved to another environment later. Agents that are offline are named above the
+  list, their schedules are missing until they are back.
+- **Global variables, host alerts and volume backup targets**: on the host's **Settings**
+  page. A backup target of a remote host is written by that host, so a local directory is on
+  the host and S3 credentials are stored by its agent.
+
+Through the API, requests about these items name the environment with `?environment=<id>`
+(or, when creating a schedule, its `environment` field); without it they mean the server's own
+items.
+
+Notifications, sign-in, Git credentials, webhooks and backups of nerdui's own settings stay
+server-wide.
+
 ## Current limits
 
-- Lists of the server's own settings (schedules, webhooks, variables, backup targets,
-  notification channels) show only the server's items. Items of a remote host, such as its
-  schedules, are managed on the agent and will be listed on the server in a later release.
+- Webhooks of remote hosts are not available yet: the Settings page of a remote host does not
+  offer them.
+- Events of the agent's background work (automatic updates, auto-heal, failed schedules, host
+  alerts) are not yet sent to the server's notifications and audit log.
 - The default namespace of a remote environment is taken by the agent when it joins.
 
 ## Troubleshooting

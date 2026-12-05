@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +19,11 @@ import (
 	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/environment"
+	"github.com/pessom/nerdui/internal/scheduler"
+	"github.com/pessom/nerdui/internal/secretbox"
+	"github.com/pessom/nerdui/internal/store"
 	"github.com/pessom/nerdui/internal/store/db"
+	"github.com/pessom/nerdui/internal/variables"
 )
 
 // TestRemoteEnvironment adds an environment, enrols a nerdui agent for it and uses it through
@@ -33,23 +39,7 @@ func TestRemoteEnvironment(t *testing.T) {
 	}
 	call := func(is auth.Issued, method, path string, body any) (int, map[string]any) {
 		t.Helper()
-		var r io.Reader
-		if body != nil {
-			b, _ := json.Marshal(body)
-			r = bytes.NewReader(b)
-		}
-		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, r)
-		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: is.Token})
-		req.Header.Set(auth.CSRFHeader, is.CSRFToken)
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-		var out map[string]any
-		_ = json.NewDecoder(resp.Body).Decode(&out)
-		return resp.StatusCode, out
+		return apiCall(ctx, t, srv.URL, is, method, path, body)
 	}
 
 	if code, _ := call(admin, http.MethodPost, "/api/v1/environments", map[string]string{"id": "local", "name": "x"}); code != http.StatusBadRequest {
@@ -79,22 +69,7 @@ func TestRemoteEnvironment(t *testing.T) {
 	}
 
 	// The agent: nerdui in agent mode with its own runtime.
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	state, err := agent.Join(ctx, agent.JoinOptions{Server: srv.URL, Token: enrolment["token"].(string), DataDir: t.TempDir(), Version: "0.4.2"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	local := environment.Local(fakeRuntime{}, "default")
-	local.ID, local.Name = state.Environment, state.Name
-	agentAPI := New(Config{Agent: true, Environments: environment.NewRegistry(local), Logger: logger})
-	go func() { _ = agent.Run(ctx, state, "0.4.2", agentAPI, logger) }()
-	deadline := time.Now().Add(10 * time.Second)
-	for !hub.Status("edge").Online {
-		if time.Now().After(deadline) {
-			t.Fatal("agent did not connect")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	startAgent(ctx, t, srv.URL, enrolment["token"].(string), hub, nil)
 
 	code, ns := call(admin, http.MethodGet, "/api/v1/environments/edge/namespaces", nil)
 	if code != http.StatusOK || ns["default"] != "default" {
@@ -135,5 +110,148 @@ func TestRemoteEnvironment(t *testing.T) {
 	}
 	if code, _ := call(admin, http.MethodGet, "/api/v1/environments/edge/namespaces", nil); code != http.StatusNotFound {
 		t.Fatalf("removed environment = %d", code)
+	}
+}
+
+// apiCall sends a JSON request as a signed-in user and decodes the JSON answer.
+func apiCall(ctx context.Context, t *testing.T, base string, is auth.Issued, method, path string, body any) (int, map[string]any) {
+	t.Helper()
+	var r io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		r = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequestWithContext(ctx, method, base+path, r)
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: is.Token})
+	req.Header.Set(auth.CSRFHeader, is.CSRFToken)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+// startAgent joins an agent with the token and runs it until ctx ends; setup completes its
+// configuration (services with the agent's own database).
+func startAgent(ctx context.Context, t *testing.T, server, token string, hub *agent.Hub, setup func(*Config)) {
+	t.Helper()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	state, err := agent.Join(ctx, agent.JoinOptions{Server: server, Token: token, DataDir: t.TempDir(), Version: "0.4.2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := environment.Local(fakeRuntime{}, "default")
+	local.ID, local.Name = state.Environment, state.Name
+	cfg := Config{Agent: true, Environments: environment.NewRegistry(local), Logger: logger}
+	if setup != nil {
+		setup(&cfg)
+	}
+	agentAPI := New(cfg)
+	go func() { _ = agent.Run(ctx, state, "0.4.2", agentAPI, logger) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for !hub.Status(state.Environment).Online {
+		if time.Now().After(deadline) {
+			t.Fatal("agent did not connect")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// itemServices returns schedules and variables kept in a database of their own.
+func itemServices(ctx context.Context, t *testing.T, envs *environment.Registry) (*scheduler.Service, *variables.Service) {
+	t.Helper()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	box, err := secretbox.LoadOrCreate(filepath.Join(t.TempDir(), secretbox.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &scheduler.Service{Store: st.Write(), Environments: envs}, &variables.Service{Store: st.Write(), Box: box}
+}
+
+// TestRemoteItems: schedules and variables of a remote environment live on its agent; the
+// server lists them with its own and forwards requests about them (ADR-0062).
+func TestRemoteItems(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hub := &agent.Hub{Version: "0.4.0"}
+	envs := withRuntime(fakeRuntime{}).Environments
+	schedules, vars := itemServices(ctx, t, envs)
+	srv := newTestServer(t, Config{Agents: hub, Environments: envs, Schedules: schedules, Variables: vars})
+	_, admin, err := lastAuth.Login(ctx, "admin", testPassword, auth.Client{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(method, path string, body any) (int, map[string]any) {
+		t.Helper()
+		return apiCall(ctx, t, srv.URL, admin, method, path, body)
+	}
+	_, created := call(http.MethodPost, "/api/v1/environments", map[string]string{"id": "edge", "name": "Edge host"})
+	token := created["enrolment"].(map[string]any)["token"].(string)
+	startAgent(ctx, t, srv.URL, token, hub, func(cfg *Config) {
+		cfg.Schedules, cfg.Variables = itemServices(ctx, t, cfg.Environments)
+	})
+
+	prune := func(name, env string) map[string]any {
+		return map[string]any{"name": name, "kind": "prune", "environment": env, "namespace": "default",
+			"cron": "0 3 * * *", "enabled": true, "options": map[string]any{"containers": true}}
+	}
+	if code, out := call(http.MethodPost, "/api/v1/schedules", prune("here", "local")); code != http.StatusCreated {
+		t.Fatalf("local schedule = %d %v", code, out)
+	}
+	// The body's environment sends it to the agent, which knows "edge" as its own.
+	code, remote := call(http.MethodPost, "/api/v1/schedules", prune("there", "edge"))
+	if code != http.StatusCreated || remote["environment"] != "edge" {
+		t.Fatalf("remote schedule = %d %v", code, remote)
+	}
+	_, list := call(http.MethodGet, "/api/v1/schedules", nil)
+	items := list["schedules"].([]any)
+	if len(items) != 2 || list["unavailable"] != nil {
+		t.Fatalf("schedules = %v", list)
+	}
+	byEnv := map[string]string{}
+	for _, it := range items {
+		m := it.(map[string]any)
+		byEnv[m["environment"].(string)] = m["name"].(string)
+	}
+	if byEnv["local"] != "here" || byEnv["edge"] != "there" {
+		t.Fatalf("schedules by environment = %v", byEnv)
+	}
+	// Both have ID 1; the environment picks the right one.
+	id := fmt.Sprint(remote["id"])
+	if code, _ := call(http.MethodDelete, "/api/v1/schedules/"+id+"?environment=edge", nil); code != http.StatusNoContent {
+		t.Fatalf("delete remote = %d", code)
+	}
+	_, list = call(http.MethodGet, "/api/v1/schedules", nil)
+	if items := list["schedules"].([]any); len(items) != 1 || items[0].(map[string]any)["name"] != "here" {
+		t.Fatalf("after delete = %v", list)
+	}
+	if code, _ := call(http.MethodGet, "/api/v1/schedules?environment=nowhere", nil); code != http.StatusNotFound {
+		t.Fatalf("unknown environment = %d", code)
+	}
+
+	// Variables: each environment has its own.
+	if code, out := call(http.MethodPut, "/api/v1/variables/TZ?environment=edge", map[string]any{"value": "UTC"}); code != http.StatusOK {
+		t.Fatalf("put remote variable = %d %v", code, out)
+	}
+	_, remoteVars := call(http.MethodGet, "/api/v1/variables?environment=edge", nil)
+	_, localVars := call(http.MethodGet, "/api/v1/variables", nil)
+	if len(remoteVars["variables"].([]any)) != 1 || len(localVars["variables"].([]any)) != 0 {
+		t.Fatalf("variables: remote %v, local %v", remoteVars, localVars)
+	}
+
+	// An offline agent is reported, not hidden.
+	hub.Disconnect("edge")
+	_, list = call(http.MethodGet, "/api/v1/schedules", nil)
+	un, _ := list["unavailable"].([]any)
+	if len(un) != 1 || un[0].(map[string]any)["environment"] != "edge" {
+		t.Fatalf("offline agent = %v", list)
 	}
 }

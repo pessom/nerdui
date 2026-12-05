@@ -38,6 +38,8 @@ import {
   describeTask,
   formatSeconds,
   kindLabels,
+  scheduleKey,
+  scheduleQuery,
   schedulesKey,
   statusColor,
   type Schedule,
@@ -65,7 +67,11 @@ function SchedulesPage() {
   const [history, setHistory] = useState<Schedule>();
   const run = useMutation({
     mutationFn: (s: Schedule) =>
-      unwrap(api.POST("/api/v1/schedules/{id}/run", { params: { path: { id: s.id } } })),
+      unwrap(
+        api.POST("/api/v1/schedules/{id}/run", {
+          params: { path: { id: s.id }, query: scheduleQuery(s) },
+        }),
+      ),
     onSuccess: ({ job }) => {
       void queryClient.invalidateQueries({ queryKey: schedulesKey });
       jobs.open(job.id);
@@ -74,7 +80,11 @@ function SchedulesPage() {
   });
   const remove = useMutation({
     mutationFn: (s: Schedule) =>
-      unwrapEmpty(api.DELETE("/api/v1/schedules/{id}", { params: { path: { id: s.id } } })),
+      unwrapEmpty(
+        api.DELETE("/api/v1/schedules/{id}", {
+          params: { path: { id: s.id }, query: scheduleQuery(s) },
+        }),
+      ),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: schedulesKey }),
     onError: (e) =>
       notifications.show({ color: "red", title: "Cannot delete", message: e.message }),
@@ -92,6 +102,15 @@ function SchedulesPage() {
       </Group>
       {list.isPending && <Loader aria-label="Loading" />}
       {list.isError && <Alert color="red">{list.error.message}</Alert>}
+      {list.data?.unavailable?.map((u) => (
+        <Alert
+          key={u.environment}
+          color="yellow"
+          title={`Schedules of ${u.environment} are not shown`}
+        >
+          {u.error}
+        </Alert>
+      ))}
       {list.data && (
         <Table.ScrollContainer minWidth={800}>
           <Table striped verticalSpacing="xs" aria-label="Schedules">
@@ -116,7 +135,7 @@ function SchedulesPage() {
                 </Table.Tr>
               )}
               {list.data.schedules.map((s) => (
-                <Table.Tr key={s.id}>
+                <Table.Tr key={scheduleKey(s)}>
                   <Table.Td>
                     <Group gap={6} wrap="nowrap">
                       <Text size="sm" fw={500}>
@@ -216,7 +235,7 @@ function SchedulesPage() {
       <GitPolling />
       {editing && (
         <ScheduleForm
-          key={editing === "new" ? "new" : editing.id}
+          key={editing === "new" ? "new" : scheduleKey(editing)}
           opened
           schedule={editing === "new" ? undefined : editing}
           onClose={() => setEditing(undefined)}

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderApp, signedIn } from "../../test/render";
 import { fakeApi, json } from "../../test/server";
 import { describeCron, describeTask, formatSeconds, type Schedule } from "./kinds";
@@ -128,5 +128,38 @@ describe("schedules page", () => {
       }),
     );
     expect(await within(table).findByText("Nightly")).toBeInTheDocument();
+  });
+
+  it("lists remote schedules and sends their requests to the agent's environment", async () => {
+    const remote: Schedule = { ...prune, id: 1, name: "Edge prune", environment: "edge" };
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/schedules": () =>
+        json(200, {
+          schedules: [prune, remote],
+          unavailable: [{ environment: "web-1", error: "the agent is not connected" }],
+        }),
+      "GET /api/v1/environments": () => json(200, { environments: [] }),
+      "GET /api/v1/environments/local/stacks": () =>
+        json(200, { namespace: "default", stacks: [] }),
+      "DELETE /api/v1/schedules/1": () => new Response(null, { status: 204 }),
+      "GET /api/v1/jobs": () => json(200, { jobs: [] }),
+    });
+    renderApp("/schedules");
+    const table = await screen.findByRole("table", { name: "Schedules" });
+    // Both have ID 1: they live in different environments.
+    expect(within(table).getByText("Weekly prune")).toBeInTheDocument();
+    expect(within(table).getByText("Edge prune")).toBeInTheDocument();
+    expect(screen.getByText("Schedules of web-1 are not shown")).toBeInTheDocument();
+    expect(screen.getByText("the agent is not connected")).toBeInTheDocument();
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(within(table).getByRole("button", { name: "Actions for Edge prune" }));
+    const menu = await screen.findByRole("menu", { hidden: true });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete", hidden: true }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "DELETE")?.query.get("environment")).toBe("edge"),
+    );
+    confirm.mockRestore();
   });
 });
