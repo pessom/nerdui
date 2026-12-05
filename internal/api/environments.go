@@ -291,7 +291,9 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	// Partial versions (nerdctl status, library) are useful even when containerd is down.
 	resp.Runtime = &v
 	if e.Kind == environment.KindLocal {
-		resp.Warnings = hostcheck.Check(h.HostPaths)
+		resp.Warnings = hostcheck.Check(h.HostPaths, hostcheck.Nerdctl{
+			Path: v.Nerdctl.Path, Version: v.Nerdctl.Version,
+		})
 	}
 	httpjson.Write(w, http.StatusOK, resp)
 }

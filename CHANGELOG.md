@@ -13,6 +13,13 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   an image ID as the source, bind mount propagation, a hang after a failed file store lock).
   CI tests nerdctl 2.4.3 and containerd 2.3.8. nerdctl 2.4.x hosts keep working with any 2.4
   build.
+- Both builds (nerdctl 2.3 and 2.4) generate the fixed `nerdctl-default` AppArmor profile of
+  containerd 2.4.3, which no longer blocks images that switch user with `gosu` on Linux 7
+  (ADR-0060).
+- The AppArmor warning on Linux 7 is no longer shown once nerdctl is 2.4.3 or later and its
+  fixed profile is loaded; it now tells how to replace the old profile after the upgrade
+  (`sudo nerdctl apparmor unload nerdctl-default`). See
+  [AppArmor on Linux 7](docs/deployment.md#apparmor-on-linux-7).
 
 ## [0.3.0-alpha.3] - 2026-12-03
 
