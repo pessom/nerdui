@@ -273,8 +273,8 @@ spins at 100% CPU. Other programs that signal their own processes fail the same 
 Elasticsearch, Kibana and Logstash stop at boot (*Unable to attach entitlement agent*), and the
 first start of InfluxDB cannot finish its setup. On Ubuntu, the host's own AppArmor profiles can
 also apply inside containers: Mosquitto, for one, may only open files at the paths of the Debian
-package (the built-in template uses them). nerdui shows a warning on the host's pages when it finds these settings
-([ADR-0060](adr/0060-host-warnings.md)).
+package (the built-in template uses them). nerdui shows a warning on the host's pages when it
+finds these settings and the fixed profile below is not in force ([ADR-0060](adr/0060-host-warnings.md)).
 
 Check the kernel log:
 
@@ -283,7 +283,18 @@ sudo dmesg | grep 'apparmor="DENIED" operation="signal"'
 # ... profile="nerdctl-default" ... signal=rtmin+1 peer="nerdctl-default//&unconfined"
 ```
 
-Ways out, from the widest to the narrowest:
+Ways out:
+
+- **Upgrade nerdctl to 2.4.3 or later** (no 2.3 release has the fix) and nerdui to a build
+  with nerdctl 2.4.3 packages (0.3.0-alpha.4 or later). Their `nerdctl-default` profile allows
+  signals inside the container. The kernel keeps the profile that was loaded first, so replace
+  the old one once after the upgrade; the next container start loads the new one:
+
+  ```bash
+  sudo nerdctl apparmor unload nerdctl-default   # or reboot the host
+  ```
+
+  Containers already hanging need a restart. The other ways out below work with any version.
 
 - **Turn the restriction off** on the host. It also lifts Ubuntu's limit on unprivileged user
   namespaces, which hardens the host against local exploits, so weigh it first:
@@ -303,7 +314,7 @@ Ways out, from the widest to the narrowest:
       security_opt: ["apparmor=unconfined"]
   ```
 
-- **Update the kernel** once a fixed one is released, or stay on an earlier one.
+- **Stay on Linux 6** until nerdctl is upgraded.
 
 ## Health check
 

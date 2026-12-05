@@ -5485,7 +5485,8 @@ components:
                 Host problems the runtime does not report (ADR-0060), local hosts only.
                 apparmor_signals: AppArmor denies signals inside containers (Linux 7 with
                 kernel.apparmor_restrict_unprivileged_unconfined=1); images that switch user with
-                gosu hang at start.
+                gosu hang at start. Not reported once nerdctl is 2.4.3 or later and its
+                nerdctl-default profile was loaded after that nerdctl was installed.
               items: { type: string, enum: [apparmor_signals] }
     BuilderStatus:
       type: object

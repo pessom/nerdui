@@ -84,9 +84,11 @@ export function RuntimeBanners({
           <code>kernel.apparmor_restrict_unprivileged_unconfined=1</code> denies signals inside
           containers. Images whose entrypoint switches user with <code>gosu</code> (MySQL, MariaDB,
           PostgreSQL and many others) then hang at start at 100% CPU; the kernel log shows{" "}
-          <code>apparmor=&quot;DENIED&quot; operation=&quot;signal&quot;</code>. Set the sysctl to{" "}
-          <code>0</code>, run such a container with <code>apparmor=unconfined</code>, or update the
-          kernel once it is fixed: see{" "}
+          <code>apparmor=&quot;DENIED&quot; operation=&quot;signal&quot;</code>. nerdctl 2.4.3 fixes
+          its profile: upgrade nerdctl, then run{" "}
+          <code>sudo nerdctl apparmor unload nerdctl-default</code> (or reboot) so that the next
+          container loads the fixed profile. Otherwise set the sysctl to <code>0</code> or run such
+          a container with <code>apparmor=unconfined</code>: see{" "}
           <Anchor href={apparmorDocs} target="_blank" rel="noreferrer" inherit>
             AppArmor on Linux 7
           </Anchor>{" "}
