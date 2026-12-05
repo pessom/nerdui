@@ -22,6 +22,9 @@ func (h *Handler) scheduleRoutes(r chi.Router, g *authz.Guard) {
 	if h.Schedules == nil {
 		return
 	}
+	// Schedules of remote environments live on their agents (ADR-0062): requests naming one
+	// are forwarded, and the list without an environment includes them.
+	g = g.Wrapped(h.forwardByEnvironment)
 	r.Method(http.MethodGet, "/schedules", g.Protect(authz.SettingsRead, h.listSchedules))
 	r.Method(http.MethodPost, "/schedules", g.Protect(authz.SettingsWrite, h.createSchedule))
 	r.Method(http.MethodPut, "/schedules/{id}", g.Protect(authz.SettingsWrite, h.updateSchedule))
@@ -38,14 +41,30 @@ func scheduleID(r *http.Request) (int64, error) {
 	return id, nil
 }
 
-// GET /api/v1/schedules
+// GET /api/v1/schedules: the server's schedules and those of every online agent.
 func (h *Handler) listSchedules(w http.ResponseWriter, r *http.Request) {
 	list, err := h.Schedules.List(r.Context())
 	if err != nil {
 		httpjson.WriteErr(w, r, h.Logger, err)
 		return
 	}
-	httpjson.Write(w, http.StatusOK, map[string]any{"schedules": list})
+	items := make([]any, 0, len(list))
+	for _, s := range list {
+		items = append(items, s)
+	}
+	remote, unavailable, err := h.remoteLists(r, "/api/v1/schedules", "schedules")
+	if err != nil {
+		httpjson.WriteErr(w, r, h.Logger, err)
+		return
+	}
+	for _, s := range remote {
+		items = append(items, s)
+	}
+	resp := map[string]any{"schedules": items}
+	if len(unavailable) > 0 {
+		resp["unavailable"] = unavailable
+	}
+	httpjson.Write(w, http.StatusOK, resp)
 }
 
 // POST /api/v1/schedules

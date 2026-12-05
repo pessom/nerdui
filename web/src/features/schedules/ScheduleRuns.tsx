@@ -6,16 +6,18 @@ import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "../../api/client";
 import { Time } from "../../components/Time";
 import { useJobsPanel } from "../jobs/JobsContext";
-import { statusColor, type Schedule } from "./kinds";
+import { scheduleQuery, statusColor, type Schedule } from "./kinds";
 
 /** The last runs of a schedule (#82). */
 export function ScheduleRuns({ schedule, onClose }: { schedule?: Schedule; onClose: () => void }) {
   const jobs = useJobsPanel();
   const runs = useQuery({
-    queryKey: ["schedules", schedule?.id, "runs"],
+    queryKey: ["schedules", schedule?.environment, schedule?.id, "runs"],
     queryFn: () =>
       unwrap(
-        api.GET("/api/v1/schedules/{id}/runs", { params: { path: { id: schedule?.id ?? 0 } } }),
+        api.GET("/api/v1/schedules/{id}/runs", {
+          params: { path: { id: schedule?.id ?? 0 }, query: scheduleQuery(schedule) },
+        }),
       ),
     enabled: !!schedule,
     refetchInterval: 5000,

@@ -130,4 +130,34 @@ describe("environments", () => {
     await screen.findByRole("link", { name: "Overview" });
     expect(screen.queryByRole("link", { name: "Environments" })).not.toBeInTheDocument();
   });
+
+  it("shows a remote host's own settings, kept by its agent", async () => {
+    const online = { ...edge, agent: { ...edge.agent, online: true, compatible: true } };
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: [local, online] }),
+      "GET /api/v1/environments/edge": () => json(200, { ...envStatus, ...online }),
+      "GET /api/v1/environments/local": () => json(200, envStatus),
+      "GET /api/v1/variables": () => json(200, { variables: [] }),
+      "GET /api/v1/backup-targets": () => json(200, { targets: [] }),
+      "GET /api/v1/settings/host-alerts": () =>
+        json(200, {
+          cpu: { enabled: false, percent: 90, minutes: 5 },
+          memory: { enabled: false, percent: 90, minutes: 5 },
+          disk: { enabled: false, percent: 90 },
+        }),
+    });
+    renderApp("/env/edge/settings");
+    expect(await screen.findByText("Settings of this host")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Global variables" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
+    await waitFor(() => {
+      for (const p of [
+        "/api/v1/variables",
+        "/api/v1/backup-targets",
+        "/api/v1/settings/host-alerts",
+      ])
+        expect(calls.find((c) => c.path === p)?.query.get("environment")).toBe("edge");
+    });
+  });
 });

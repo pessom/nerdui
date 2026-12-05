@@ -33,6 +33,17 @@ export function needsEnvironment(kind: ScheduleKind): boolean {
   return kind !== "backup";
 }
 
+/**
+ * The query that sends requests about a schedule to where it lives: the server, or the agent
+ * of its remote environment (ADR-0062). IDs are unique only within one environment.
+ */
+export function scheduleQuery(s?: { environment?: string }): { environment?: string } {
+  return s?.environment ? { environment: s.environment } : {};
+}
+
+/** A key unique across environments. */
+export const scheduleKey = (s: Schedule) => `${s.environment ?? ""}/${s.id}`;
+
 /** Kinds that run in a namespace. */
 export function needsNamespace(kind: ScheduleKind): boolean {
   return kind === "prune" || kind === "volume.backup" || targetKinds.includes(kind);

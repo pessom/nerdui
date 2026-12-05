@@ -7,6 +7,14 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Added
+
+- Remote environments (ADR-0062, phase 2): the Schedules page lists the schedules of every
+  online agent with the server's own, and creates, runs and edits them on the host they belong
+  to. The Settings page of a remote host manages its global variables, host alerts and volume
+  backup targets, kept by its agent. The API names the environment of these items with
+  `?environment=`; the schedule list reports unreachable agents in `unavailable`.
+
 ## [0.3.0-alpha.4] - 2026-12-05
 
 Fourth pre-release of 0.3. Highlights:

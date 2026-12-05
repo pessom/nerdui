@@ -20,6 +20,8 @@ func (h *Handler) variableRoutes(r chi.Router, g *authz.Guard) {
 	if h.Variables == nil {
 		return
 	}
+	// Global variables of a remote environment live on its agent (ADR-0062).
+	g = g.Wrapped(h.forwardByEnvironment)
 	r.Method(http.MethodGet, "/variables", g.Protect(authz.SettingsRead, h.listVariables(false)))
 	r.Method(http.MethodPut, "/variables/{var}", g.Protect(authz.SettingsWrite, h.putVariable(false)))
 	r.Method(http.MethodDelete, "/variables/{var}", g.Protect(authz.SettingsWrite, h.deleteVariable(false)))

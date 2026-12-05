@@ -141,7 +141,12 @@ the server (ADR-0019, ADR-0039).
 
 1. Environments page, enrolment, `nerdui agent`, the tunnel, forwarding of the environment API,
    status in the selector (#69, #70).
-2. Global lists across agents, audit and notification forwarding.
+2. Global lists across agents, audit and notification forwarding. Schedules, global
+   variables, host alert thresholds and volume backup targets are done: requests name the
+   environment with `?environment=` (or a schedule's `environment` field), the server forwards
+   those of a remote environment after authorizing them, and the schedule list merges the
+   server's and the online agents' items, naming unreachable agents in `unavailable`. Item IDs
+   are unique per environment only, so clients address an item with its environment.
 3. Secrets for agents (Git, registries, backup targets), incoming webhooks of remote
    environments forwarded from the server's `/hooks/...`, the server without a local
    containerd.

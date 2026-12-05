@@ -7,12 +7,16 @@ import type { components } from "../../api/schema";
 
 export type Variable = components["schemas"]["Variable"];
 
-/** Where variables live: shared by all stacks, or one stack's own (#35, ADR-0049). */
-export type VariableScope = { kind: "global" } | { kind: "stack"; env: string; name: string };
+/**
+ * Where variables live: shared by the stacks of an environment, or one stack's own (#35,
+ * ADR-0049). A remote environment's variables are kept by its agent (ADR-0062).
+ */
+export type VariableScope =
+  { kind: "global"; env: string } | { kind: "stack"; env: string; name: string };
 
 export const variablesKey = (scope: VariableScope) =>
   scope.kind === "global"
-    ? (["variables"] as const)
+    ? (["variables", "global", scope.env] as const)
     : (["variables", "stack", scope.env, scope.name] as const);
 
 export const variablesQuery = (scope: VariableScope) =>
@@ -20,7 +24,7 @@ export const variablesQuery = (scope: VariableScope) =>
     queryKey: variablesKey(scope),
     queryFn: () =>
       scope.kind === "global"
-        ? unwrap(api.GET("/api/v1/variables"))
+        ? unwrap(api.GET("/api/v1/variables", { params: { query: { environment: scope.env } } }))
         : unwrap(
             api.GET("/api/v1/environments/{env}/stacks/{name}/variables", {
               params: { path: { env: scope.env, name: scope.name } },
@@ -34,7 +38,12 @@ export function putVariable(
   body: { value?: string; secret: boolean },
 ) {
   return scope.kind === "global"
-    ? unwrap(api.PUT("/api/v1/variables/{var}", { params: { path: { var: name } }, body }))
+    ? unwrap(
+        api.PUT("/api/v1/variables/{var}", {
+          params: { path: { var: name }, query: { environment: scope.env } },
+          body,
+        }),
+      )
     : unwrap(
         api.PUT("/api/v1/environments/{env}/stacks/{name}/variables/{var}", {
           params: { path: { env: scope.env, name: scope.name, var: name } },
@@ -45,7 +54,11 @@ export function putVariable(
 
 export function deleteVariable(scope: VariableScope, name: string) {
   return scope.kind === "global"
-    ? unwrapEmpty(api.DELETE("/api/v1/variables/{var}", { params: { path: { var: name } } }))
+    ? unwrapEmpty(
+        api.DELETE("/api/v1/variables/{var}", {
+          params: { path: { var: name }, query: { environment: scope.env } },
+        }),
+      )
     : unwrapEmpty(
         api.DELETE("/api/v1/environments/{env}/stacks/{name}/variables/{var}", {
           params: { path: { env: scope.env, name: scope.name, var: name } },

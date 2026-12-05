@@ -78,7 +78,7 @@ function Content({
   onClose: () => void;
 }) {
   const jobs = useJobsPanel();
-  const targets = useQuery(backupTargetsQuery);
+  const targets = useQuery(backupTargetsQuery(env));
   const [chosen, setChosen] = useState<number>();
   const target = chosen ?? targets.data?.targets[0]?.id;
   const [stop, setStop] = useState(false);

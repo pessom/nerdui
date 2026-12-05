@@ -9,11 +9,15 @@ export type BackupTarget = components["schemas"]["BackupTarget"];
 export type BackupTargetInput = components["schemas"]["BackupTargetInput"];
 export type VolumeBackup = components["schemas"]["VolumeBackup"];
 
-/** Where volume backups go (#59, ADR-0050). */
-export const backupTargetsQuery = queryOptions({
-  queryKey: ["backup-targets"] as const,
-  queryFn: () => unwrap(api.GET("/api/v1/backup-targets")),
-});
+export const backupTargetsKey = (env: string) => ["backup-targets", env] as const;
+
+/** Where volume backups of an environment go (#59, ADR-0050); a remote one's are on its agent. */
+export const backupTargetsQuery = (env: string) =>
+  queryOptions({
+    queryKey: backupTargetsKey(env),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/backup-targets", { params: { query: { environment: env } } })),
+  });
 
 export const volumeBackupsKey = (env: string, ns: string, volume: string, target?: number) =>
   ["volume-backups", env, ns, volume, target] as const;
