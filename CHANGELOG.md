@@ -7,6 +7,14 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.3.0-alpha.4] - 2026-12-05
+
+Fourth pre-release of 0.3. Highlights:
+
+- nerdctl 2.4.3 and containerd 2.4.3 packages, with the fixed AppArmor profile: images that
+  switch user with `gosu` (MySQL, MariaDB, PostgreSQL) start again on Ubuntu 26.04;
+- the AppArmor warning goes away once the fixed profile is in force.
+
 ### Changed
 
 - The nerdctl 2.4 build links nerdctl 2.4.3 and containerd 2.4.3 (bug fixes: `nerdctl tag` with
@@ -20,6 +28,13 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   fixed profile is loaded; it now tells how to replace the old profile after the upgrade
   (`sudo nerdctl apparmor unload nerdctl-default`). See
   [AppArmor on Linux 7](docs/deployment.md#apparmor-on-linux-7).
+
+### Upgrade notes
+
+- On Linux 7 hosts with AppArmor, replace the old `nerdctl-default` profile once after the
+  upgrade (`sudo nerdctl apparmor unload nerdctl-default`, or reboot), then restart containers
+  that hang. With nerdctl 2.3 on the host, nerdui loads the fixed profile only if it starts the
+  first container after that; nerdctl 2.3 itself still has the old one.
 
 ## [0.3.0-alpha.3] - 2026-12-03
 
@@ -684,7 +699,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.3...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.4...HEAD
+[0.3.0-alpha.4]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.3...v0.3.0-alpha.4
 [0.3.0-alpha.3]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.2...v0.3.0-alpha.3
 [0.3.0-alpha.2]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.1...v0.3.0-alpha.2
 [0.3.0-alpha.1]: https://github.com/pessom/nerdui/compare/v0.2.0...v0.3.0-alpha.1
