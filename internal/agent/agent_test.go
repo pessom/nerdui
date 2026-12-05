@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/pessom/nerdui/internal/notify"
 	"github.com/pessom/nerdui/internal/store"
 	"github.com/pessom/nerdui/internal/store/db"
 	"github.com/pessom/nerdui/internal/tlsutil"
@@ -73,7 +74,9 @@ func TestTunnel(t *testing.T) {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	hub := &Hub{Store: st.Write(), Version: "0.4.0", Logger: logger}
+	reports := make(chan Report, 10)
+	hub := &Hub{Store: st.Write(), Version: "0.4.0", Logger: logger,
+		Reports: func(_ string, r Report) { reports <- r }}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+EnrolPath, hub.Enrol)
@@ -126,9 +129,19 @@ func TestTunnel(t *testing.T) {
 			_ = c.Write(r.Context(), typ, append([]byte("echo: "), msg...))
 		}
 	})
+	// Reports queued while offline are sent once connected; the tunnel names the environment.
+	outbox := &Outbox{Logger: logger}
+	outbox.Notify(notify.Event{Kind: notify.KindContainerDied, Title: "web died", Environment: "other"})
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, loaded, "0.4.1", agentMux, logger) }()
+	go func() { done <- Run(ctx, loaded, "0.4.1", agentMux, outbox, logger) }()
 	waitOnline(t, hub, "edge", true)
+	if r := waitReport(t, reports); len(r.Events) != 1 || r.Events[0].Title != "web died" || r.Events[0].Environment != "edge" {
+		t.Fatalf("report = %+v", r)
+	}
+	outbox.JobFinished("job-1", "failed", "boom")
+	if r := waitReport(t, reports); len(r.Jobs) != 1 || r.Jobs[0] != (JobResult{ID: "job-1", Status: "failed", Error: "boom"}) {
+		t.Fatalf("report = %+v", r)
+	}
 	if st := hub.Status("edge"); !st.Compatible || st.Version != "0.4.1" {
 		t.Fatalf("status = %+v", st)
 	}
@@ -191,5 +204,16 @@ func waitOnline(t *testing.T, hub *Hub, env string, online bool) {
 			t.Fatalf("agent online = %v, want %v", !online, online)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func waitReport(t *testing.T, reports <-chan Report) Report {
+	t.Helper()
+	select {
+	case r := <-reports:
+		return r
+	case <-time.After(10 * time.Second):
+		t.Fatal("no report from the agent")
+		return Report{}
 	}
 }

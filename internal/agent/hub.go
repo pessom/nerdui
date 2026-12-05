@@ -48,6 +48,9 @@ type Hub struct {
 	Logger  *slog.Logger
 	// Now returns the current time; tests replace it.
 	Now func() time.Time
+	// Reports receives what agents report about their work (events, job results), with
+	// each event's environment set to the agent's.
+	Reports func(env string, r Report)
 
 	mu    sync.RWMutex
 	conns map[string]*conn
@@ -249,6 +252,7 @@ func (h *Hub) Connect(w http.ResponseWriter, r *http.Request) {
 		log.Warn("agent connected with an incompatible version: upgrade it to the server's version", "server", h.Version)
 	}
 	h.seen(env, version)
+	go h.serveReports(ctx, env, session)
 
 	tick := time.NewTicker(seenInterval)
 	defer tick.Stop()

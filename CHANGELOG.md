@@ -14,6 +14,11 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   to. The Settings page of a remote host manages its global variables, host alerts and volume
   backup targets, kept by its agent. The API names the environment of these items with
   `?environment=`; the schedule list reports unreachable agents in `unavailable`.
+- Agents report their host's events (died, unhealthy or out-of-memory containers, auto-heal,
+  automatic updates, image and Git updates, failed jobs, host alerts) to the server, which
+  sends them to its notification channels, and the results of jobs started through the server,
+  which complete their audit log entries. Reports wait in the agent while the server is
+  unreachable.
 
 ## [0.3.0-alpha.4] - 2026-12-05
 

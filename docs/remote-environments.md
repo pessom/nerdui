@@ -104,12 +104,24 @@ items.
 Notifications, sign-in, Git credentials, webhooks and backups of nerdui's own settings stay
 server-wide.
 
+## Notifications and the audit log
+
+The agent hands what its host reports to the server through the tunnel, and the server sends
+it to its own notification channels: containers that died, ran out of memory or became
+unhealthy, auto-heal, automatic updates, image and Git updates, failed jobs and host alerts.
+Each event names the environment it comes from and the host's name.
+
+Changes made through the server are recorded in the server's audit log like local ones; when
+such a change runs as a job on the agent, the agent reports how it ended, so the entry shows
+the result instead of staying *accepted*.
+
+While the server is unreachable, the agent keeps up to 1000 events and job results and sends
+them once it is back. They are kept in memory: those queued when the agent restarts are lost.
+
 ## Current limits
 
 - Webhooks of remote hosts are not available yet: the Settings page of a remote host does not
   offer them.
-- Events of the agent's background work (automatic updates, auto-heal, failed schedules, host
-  alerts) are not yet sent to the server's notifications and audit log.
 - The default namespace of a remote environment is taken by the agent when it joins.
 
 ## Troubleshooting

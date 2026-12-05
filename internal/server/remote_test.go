@@ -151,7 +151,7 @@ func startAgent(ctx context.Context, t *testing.T, server, token string, hub *ag
 		setup(&cfg)
 	}
 	agentAPI := New(cfg)
-	go func() { _ = agent.Run(ctx, state, "0.4.2", agentAPI, logger) }()
+	go func() { _ = agent.Run(ctx, state, "0.4.2", agentAPI, nil, logger) }()
 	deadline := time.Now().Add(10 * time.Second)
 	for !hub.Status(state.Environment).Online {
 		if time.Now().After(deadline) {

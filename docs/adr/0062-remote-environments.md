@@ -147,6 +147,12 @@ the server (ADR-0019, ADR-0039).
    those of a remote environment after authorizing them, and the schedule list merges the
    server's and the online agents' items, naming unreachable agents in `unavailable`. Item IDs
    are unique per environment only, so clients address an item with its environment.
+   Reports are done too: the agent's notifier hands events to an in-memory outbox (bounded,
+   1000 events and job results), which posts them to the server over a stream the agent
+   opens in the tunnel (`POST /report`, served by the hub on the server side of the yamux
+   session). The server sets each event's environment to the agent's, sends the events to
+   its channels and completes the audit entries of the jobs that forwarded requests started.
+   Persisting the outbox across agent restarts is left for later.
 3. Secrets for agents (Git, registries, backup targets), incoming webhooks of remote
    environments forwarded from the server's `/hooks/...`, the server without a local
    containerd.

@@ -201,9 +201,15 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 		}
 	}
 
-	// Notifications (#86) are sent in the background.
+	// Notifications (#86) are sent in the background. An agent hands its events and the
+	// results of its jobs to the server, which owns the channels and the audit log (ADR-0062).
 	hostname, _ := os.Hostname()
 	notifier := &notify.Service{Store: st.Write(), Host: hostname, Logger: logger}
+	var outbox *agent.Outbox
+	if agentMode {
+		outbox = &agent.Outbox{Logger: logger}
+		notifier.Deliver = outbox.Notify
+	}
 	checks.Go(func() { notifier.Run(checkCtx) })
 	checks.Go(func() { auditLog.Run(checkCtx) })
 	for _, env := range envs.List() {
@@ -230,6 +236,9 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	defer jobManager.Close()
 	jobManager.OnFinish = func(j jobs.Job) {
 		auditLog.JobFinished(j)
+		if outbox != nil {
+			outbox.JobFinished(j.ID, j.Status, j.Error)
+		}
 		// Automatic updates report their own failures.
 		if j.Status == jobs.StatusFailed && j.User != updates.AutoUser {
 			notifier.Notify(notify.Event{
@@ -295,7 +304,15 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	if agentMode {
 		ui = nil
 	} else {
-		agents = &agent.Hub{Store: st.Write(), Version: version.Version, Logger: logger}
+		agents = &agent.Hub{Store: st.Write(), Version: version.Version, Logger: logger,
+			Reports: func(_ string, r agent.Report) {
+				for _, ev := range r.Events {
+					notifier.Notify(ev)
+				}
+				for _, j := range r.Jobs {
+					auditLog.JobFinished(jobs.Job{ID: j.ID, Status: j.Status, Error: j.Error})
+				}
+			}}
 		envStore = st.Write()
 	}
 	var eventHistory api.EventHistory
@@ -335,7 +352,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			"server", agentState.Server, "environment", agentState.Environment,
 			"containerd", cfg.ContainerdAddress, "data_dir", cfg.DataDir,
 			"schema_version", schema, "version", version.Version)
-		err := agent.Run(ctx, *agentState, version.Version, srv.Handler, logger)
+		err := agent.Run(ctx, *agentState, version.Version, srv.Handler, outbox, logger)
 		logger.Info("shutting down")
 		cancelStreams()
 		return err

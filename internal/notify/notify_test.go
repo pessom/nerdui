@@ -223,6 +223,24 @@ func TestServiceDispatch(t *testing.T) {
 	nilService.Notify(ev) // no-op
 }
 
+// An agent's notifier hands events on instead of reading channels (ADR-0062).
+func TestServiceDeliver(t *testing.T) {
+	got := make(chan Event, 1)
+	s := &Service{Host: "edge-host", Deliver: func(ev Event) { got <- ev }}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Run(ctx)
+	s.Notify(Event{Kind: KindContainerDied, Title: "web died"})
+	select {
+	case ev := <-got:
+		if ev.Title != "web died" || ev.Host != "edge-host" {
+			t.Errorf("delivered %+v", ev)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("not delivered")
+	}
+}
+
 // fakeSMTP accepts one message without TLS and returns what it received.
 func fakeSMTP(t *testing.T) (port int, got <-chan string) {
 	t.Helper()
