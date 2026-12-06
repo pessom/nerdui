@@ -7,6 +7,16 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Added
+
+- Schedules start and stop containers and stacks (#23): new tasks *Start* and *Stop
+  container*, *Start* and *Stop stack*, e.g. a test environment only during working hours.
+  Stops by a schedule are not reported as crashes.
+
+### Upgrade notes
+
+- Database migration 24 (new schedule kinds) is applied on start, with a backup.
+
 ## [0.3.0-alpha.5] - 2026-12-06
 
 Fifth pre-release of 0.3: remote environments are complete (ADR-0062). Highlights:

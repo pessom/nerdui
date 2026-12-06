@@ -36,10 +36,16 @@ const (
 	KindContainerRestart  = "container.restart"
 	KindImageUpdates      = "image-updates.check"
 	KindVolumeBackup      = "volume.backup"
+	// Start and stop at set times (#23), e.g. a test environment only during working hours.
+	KindStackStart     = "stack.start"
+	KindStackStop      = "stack.stop"
+	KindContainerStart = "container.start"
+	KindContainerStop  = "container.stop"
 )
 
 // Kinds lists every kind.
-var Kinds = []string{KindPrune, KindBackup, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup}
+var Kinds = []string{KindPrune, KindBackup, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup,
+	KindStackStart, KindStackStop, KindContainerStart, KindContainerStop}
 
 // Run statuses.
 const (
@@ -266,7 +272,8 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 	}
 	o := in.Options
 	switch in.Kind {
-	case KindPrune, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup:
+	case KindPrune, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup,
+		KindStackStart, KindStackStop, KindContainerStart, KindContainerStop:
 		if _, ok := s.Environments.Get(in.Environment); !ok {
 			return "", bad("unknown environment %q", in.Environment)
 		}
@@ -284,7 +291,8 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 			return "", bad("select at least one of containers, images, networks, buildCache")
 		}
 		in.Target, in.Options = "", Options{Containers: o.Containers, Images: o.Images, AllImages: o.Images && o.AllImages, Networks: o.Networks, BuildCache: o.BuildCache}
-	case KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart:
+	case KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart,
+		KindStackStart, KindStackStop, KindContainerStart, KindContainerStop:
 		if in.Namespace == "" || strings.TrimSpace(in.Target) == "" {
 			return "", bad("namespace and target are required")
 		}

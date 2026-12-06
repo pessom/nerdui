@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -248,6 +249,31 @@ func TestActionRuns(t *testing.T) {
 	}
 	if run := h.waitRun(t, s.ID); run.Status != StatusFailed || run.Message != "pull failed" {
 		t.Errorf("failed run %+v", run)
+	}
+}
+
+// Start and stop at set times (#23) run the matching action as is.
+func TestStartStopRuns(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	for i, k := range []string{KindContainerStop, KindStackStart} {
+		s, err := h.s.Create(ctx, Input{Name: k, Kind: k, Environment: "local", Namespace: "default", Target: "web", Cron: "0 19 * * 1-5", Enabled: true}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.s.RunNow(ctx, s.ID, ""); err != nil {
+			t.Fatal(err)
+		}
+		if run := h.waitRun(t, s.ID); run.Status != StatusSucceeded {
+			t.Errorf("%s run %+v", k, run)
+		}
+		target, action, _ := strings.Cut(k, ".")
+		if a := h.act.got[i]; a.TargetKind != target || a.Action != action || a.Target != "web" {
+			t.Errorf("%s action %+v", k, a)
+		}
+	}
+	if _, err := h.s.Create(ctx, Input{Name: "no target", Kind: KindContainerStart, Environment: "local", Namespace: "default", Cron: "@daily"}, ""); err == nil {
+		t.Error("a start without a target was accepted")
 	}
 }
 
