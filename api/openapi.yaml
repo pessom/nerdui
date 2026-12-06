@@ -1816,6 +1816,8 @@ paths:
         "501": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
   /api/v1/git/credentials:
+    parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
     get:
       tags: [git]
       operationId: listGitCredentials
@@ -1860,6 +1862,7 @@ paths:
         "501": { $ref: "#/components/responses/Error" }
   /api/v1/git/credentials/{id}:
     parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
       - name: id
         in: path
         required: true
@@ -1900,6 +1903,8 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /api/v1/git/known-hosts:
+    parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
     get:
       tags: [git]
       operationId: listGitKnownHosts

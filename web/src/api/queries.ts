@@ -281,17 +281,24 @@ export const stackQuery = (env: string, namespace: string, name: string) =>
 export type GitCredential = components["schemas"]["GitCredential"];
 export type GitKnownHost = components["schemas"]["GitKnownHost"];
 
-/** Saved Git credentials of Git stacks (#93); secrets are never returned. */
-export const gitCredentialsQuery = queryOptions({
-  queryKey: ["git", "credentials"] as const,
-  queryFn: () => unwrap(api.GET("/api/v1/git/credentials")),
-});
+/**
+ * Saved Git credentials of an environment's Git stacks and builds (#93); secrets are never
+ * returned. A remote host's are kept by its agent, which clones (ADR-0062).
+ */
+export const gitCredentialsQuery = (env: string) =>
+  queryOptions({
+    queryKey: ["git", "credentials", env] as const,
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/git/credentials", { params: { query: { environment: env } } })),
+  });
 
-/** SSH host keys trusted on first use (ADR-0039). */
-export const gitKnownHostsQuery = queryOptions({
-  queryKey: ["git", "known-hosts"] as const,
-  queryFn: () => unwrap(api.GET("/api/v1/git/known-hosts")),
-});
+/** SSH host keys trusted on first use by an environment (ADR-0039). */
+export const gitKnownHostsQuery = (env: string) =>
+  queryOptions({
+    queryKey: ["git", "known-hosts", env] as const,
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/git/known-hosts", { params: { query: { environment: env } } })),
+  });
 
 /** Compose projects in --stacks-scan-dirs that can be adopted (#25). */
 export const stackCandidatesQuery = (env: string) =>

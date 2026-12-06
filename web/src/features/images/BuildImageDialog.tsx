@@ -61,7 +61,7 @@ export function BuildImageDialog({
     staleTime: 30_000,
   });
   const credentials = useQuery({
-    ...gitCredentialsQuery,
+    ...gitCredentialsQuery(env),
     enabled: opened && can("settings:read"),
   });
   const [source, setSource] = useState<Source>("dockerfile");

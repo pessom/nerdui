@@ -25,6 +25,9 @@ import (
 
 // gitRoutes are the endpoints outside an environment: credentials and known SSH hosts.
 func (h *Handler) gitRoutes(r chi.Router, g *authz.Guard) {
+	// A remote host's credentials and known hosts are kept by its agent, which clones the
+	// repositories (ADR-0062): a deploy key or token is stored only where it is used.
+	g = g.Wrapped(h.forwardByEnvironment)
 	// Stack authors pick a credential by name; secrets are never returned.
 	r.Method(http.MethodGet, "/git/credentials", g.Protect(authz.StacksRead, h.listGitCredentials))
 	r.Method(http.MethodPost, "/git/credentials", g.Protect(authz.SettingsWrite, h.createGitCredential))

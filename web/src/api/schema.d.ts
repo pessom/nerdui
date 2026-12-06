@@ -1503,7 +1503,14 @@ export interface paths {
     };
     "/api/v1/git/credentials": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1527,7 +1534,14 @@ export interface paths {
     };
     "/api/v1/git/credentials/{id}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -1553,7 +1567,14 @@ export interface paths {
     };
     "/api/v1/git/known-hosts": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8187,7 +8208,14 @@ export interface operations {
     };
     listGitCredentials: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8212,7 +8240,14 @@ export interface operations {
     };
     createGitCredential: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8242,7 +8277,14 @@ export interface operations {
     };
     updateGitCredential: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -8275,7 +8317,14 @@ export interface operations {
     };
     deleteGitCredential: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -8300,7 +8349,14 @@ export interface operations {
     };
     listGitKnownHosts: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8326,6 +8382,12 @@ export interface operations {
     forgetGitKnownHost: {
         parameters: {
             query: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
                 host: string;
             };
             header?: never;
