@@ -30,6 +30,9 @@ type Compose interface {
 	// Services returns the services of a project that run by default (no profile), loading
 	// file from dir under the project name.
 	Services(ctx context.Context, namespace, project, dir, file string) ([]string, error)
+	// Graph describes how the project's services relate (#32): dependencies, networks,
+	// volumes, also of services in profiles.
+	Graph(ctx context.Context, namespace, project, dir, file string) (StackGraph, error)
 	// Describe loads a project found on disk under its own name (`name:` or the directory
 	// name) for discovery and adoption (#25).
 	Describe(ctx context.Context, dir, file string) (ComposeProject, error)

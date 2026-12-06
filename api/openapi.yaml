@@ -3405,6 +3405,31 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/stacks/{name}/graph:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - { name: name, in: path, required: true, schema: { type: string } }
+      - $ref: "#/components/parameters/Namespace"
+    get:
+      tags: [stacks]
+      operationId: getStackGraph
+      summary: How the stack's services relate
+      description: |
+        Requires `stacks:read` (#32). The project as compose-go loads it (variables,
+        includes, profiles): each service's dependencies with their conditions, the networks
+        it joins and what it mounts, and the project's networks and volumes with their names on
+        the host. Services of every profile are included.
+      responses:
+        "200":
+          description: Graph
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StackGraph" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/stacks/{name}/tree:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -6385,6 +6410,59 @@ components:
         repository: { type: string }
         tag: { type: string }
         newTag: { type: string }
+    StackGraph:
+      type: object
+      required: [services, networks, volumes]
+      properties:
+        services:
+          type: array
+          items:
+            type: object
+            required: [name, dependsOn, networks, mounts]
+            properties:
+              name: { type: string }
+              image: { type: string }
+              build: { type: boolean }
+              profiles: { type: array, items: { type: string } }
+              dependsOn:
+                type: array
+                items:
+                  type: object
+                  required: [service, condition, required]
+                  properties:
+                    service: { type: string }
+                    condition: { type: string, examples: [service_started, service_healthy, service_completed_successfully] }
+                    required: { type: boolean }
+              networks: { type: array, items: { type: string }, description: Keys of the project's networks }
+              mounts:
+                type: array
+                items:
+                  type: object
+                  required: [type, target]
+                  properties:
+                    type: { type: string, examples: [volume, bind, tmpfs] }
+                    source: { type: string, description: "A volume's key, or a bind mount's host path" }
+                    target: { type: string }
+                    readOnly: { type: boolean }
+              ports: { type: array, items: { type: string }, examples: [["8080:80/tcp"]] }
+        networks:
+          type: array
+          items:
+            type: object
+            required: [key, name]
+            properties:
+              key: { type: string }
+              name: { type: string, description: Name on the host }
+              external: { type: boolean }
+        volumes:
+          type: array
+          items:
+            type: object
+            required: [key, name]
+            properties:
+              key: { type: string }
+              name: { type: string, description: Name on the host }
+              external: { type: boolean }
     Registry:
       type: object
       required: [server]

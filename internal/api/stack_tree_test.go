@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -40,6 +41,15 @@ func TestStackTreeAPI(t *testing.T) {
 	})
 	const base = "/api/v1/environments/local/stacks/app/tree"
 	file := func(p string) string { return base + "/file?path=" + url.QueryEscape(p) }
+
+	// The graph of the stack's services (#32) comes from compose.
+	if rec := send(t, r, http.MethodGet, "/api/v1/environments/local/stacks/app/graph", ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"condition":"service_healthy"`) {
+		t.Errorf("graph: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(t, r, http.MethodGet, "/api/v1/environments/local/stacks/ghost/graph", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("graph of a missing stack: %d", rec.Code)
+	}
 
 	rec := send(t, r, http.MethodGet, base, "")
 	var tree stacks.Tree
