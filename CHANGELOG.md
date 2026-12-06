@@ -7,6 +7,14 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Added
+
+- Browsing registries (#50, #94, ADR-0066): the Registries page searches Docker Hub or a
+  registry's catalog, lists a repository's tags (with sizes and dates on Docker Hub), shows what
+  a tag points to (digest, platforms, sizes, creation time), pulls it, copies it to a new tag
+  and deletes it where the registry allows (every tag of the same image goes with it). Uses the
+  host's logins; a remote host browses through its agent.
+
 ## [0.3.0-alpha.6] - 2026-12-06
 
 Sixth pre-release of 0.3. Highlights:

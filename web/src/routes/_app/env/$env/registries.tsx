@@ -21,11 +21,14 @@ import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconLogout, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { api, unwrap, unwrapEmpty } from "../../../../api/client";
 import { envStatusQuery, keys, registriesQuery, type Registry } from "../../../../api/queries";
 import { useCan } from "../../../../lib/permissions";
+import { RegistryBrowser } from "../../../../features/registries/RegistryBrowser";
+
+const envRoute = getRouteApi("/_app/env/$env");
 
 /** Registry logins of the host (#51, ADR-0019), shared with `nerdctl login`. */
 export const Route = createFileRoute("/_app/env/$env/registries")({
@@ -39,8 +42,10 @@ function registryLabel(server: string): string {
 
 function RegistriesPage() {
   const { env } = Route.useParams();
+  const { ns } = envRoute.useSearch();
   const list = useQuery(registriesQuery(env));
   const status = useQuery(envStatusQuery(env));
+  const namespace = ns ?? status.data?.defaultNamespace ?? "default";
   const nerdctl = status.data?.runtime?.nerdctl;
   const readOnly = !!nerdctl && !nerdctl.compatible && !nerdctl.checkSkipped;
   const write = useCan()("registries:write");
@@ -121,6 +126,7 @@ function RegistriesPage() {
           </Table.Tbody>
         </Table>
       )}
+      <RegistryBrowser env={env} namespace={namespace} registries={list.data ?? []} />
       <LoginDialog env={env} opened={adding} onClose={close} />
       <LogoutDialog env={env} registry={leaving} onClose={() => setLeaving(undefined)} />
     </Stack>

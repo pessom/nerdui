@@ -4173,6 +4173,132 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/registries/browse/search:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    get:
+      tags: [registries]
+      operationId: searchRegistry
+      summary: Search repositories of a registry
+      description: |
+        Requires `registries:read` (#50, ADR-0066), with the host's logins. Docker Hub uses its
+        search API; other registries their catalog filtered by `q` (up to 100), which some
+        registries limit or disable.
+      parameters:
+        - { name: registry, in: query, schema: { type: string, default: docker.io }, description: "Registry host, e.g. registry.local:5000; empty or docker.io for Docker Hub" }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Repositories
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repositories]
+                properties:
+                  repositories: { type: array, items: { $ref: "#/components/schemas/RegistryRepository" } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/registries/browse/tags:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    get:
+      tags: [registries]
+      operationId: listRegistryTags
+      summary: Tags of a repository
+      description: |
+        Requires `registries:read`. Docker Hub gives digest, size and last update (newest
+        first); other registries the names (up to 1000), details per tag on request.
+      parameters:
+        - { name: registry, in: query, schema: { type: string, default: docker.io }, description: "Registry host, e.g. registry.local:5000; empty or docker.io for Docker Hub" }
+        - { name: repository, in: query, required: true, schema: { type: string }, description: "e.g. library/nginx or team/app; Docker Hub's official images may omit library/" }
+      responses:
+        "200":
+          description: Tags
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tags]
+                properties:
+                  tags: { type: array, items: { $ref: "#/components/schemas/RegistryTag" } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/registries/browse/tag:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    get:
+      tags: [registries]
+      operationId: getRegistryTag
+      summary: What a tag points to
+      description: Requires `registries:read`. Digest, media type, size, creation time and platforms.
+      parameters:
+        - { name: registry, in: query, schema: { type: string, default: docker.io }, description: "Registry host, e.g. registry.local:5000; empty or docker.io for Docker Hub" }
+        - { name: repository, in: query, required: true, schema: { type: string }, description: "e.g. library/nginx or team/app; Docker Hub's official images may omit library/" }
+        - { name: tag, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Tag
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegistryTagDetail" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [registries]
+      operationId: deleteRegistryTag
+      summary: Delete a tag's manifest
+      description: |
+        Requires `registries:write` (#94). Deletes the manifest by digest, so every tag of the
+        same digest goes too. 409 when the registry does not allow deletes (405 from it);
+        501 for Docker Hub. Unsafe request — send the CSRF token.
+      parameters:
+        - { name: registry, in: query, schema: { type: string, default: docker.io }, description: "Registry host, e.g. registry.local:5000; empty or docker.io for Docker Hub" }
+        - { name: repository, in: query, required: true, schema: { type: string }, description: "e.g. library/nginx or team/app; Docker Hub's official images may omit library/" }
+        - { name: tag, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [digest]
+                properties:
+                  digest: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "501": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/registries/browse/retag:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    post:
+      tags: [registries]
+      operationId: retagRegistry
+      summary: Copy a tag under a new name
+      description: |
+        Requires `registries:write` (#94). Puts the tag's manifest under `newTag` in the same
+        repository, without pulling. Unsafe request — send the CSRF token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RetagRequest" }
+      responses:
+        "204": { description: Tagged }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/registries:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -6214,6 +6340,51 @@ components:
         images: { type: array, items: { $ref: "#/components/schemas/PrunedItem" } }
         imagesSize: { type: integer, format: int64, description: Sum of unpacked sizes (upper bound) }
         buildKit: { type: boolean, description: A BuildKit daemon is available for build cache pruning }
+    RegistryRepository:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        stars: { type: integer }
+        pulls: { type: integer, format: int64 }
+        official: { type: boolean }
+    RegistryTag:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        digest: { type: string }
+        size: { type: integer, format: int64 }
+        updated: { type: string, format: date-time }
+    RegistryTagDetail:
+      type: object
+      required: [name, digest, mediaType]
+      properties:
+        name: { type: string }
+        digest: { type: string }
+        mediaType: { type: string }
+        size: { type: integer, format: int64, description: Compressed size of a single-platform image }
+        created: { type: string, format: date-time }
+        platforms:
+          type: array
+          items:
+            type: object
+            required: [os, architecture, digest]
+            properties:
+              os: { type: string }
+              architecture: { type: string }
+              variant: { type: string }
+              digest: { type: string }
+              size: { type: integer, format: int64 }
+    RetagRequest:
+      type: object
+      required: [repository, tag, newTag]
+      properties:
+        registry: { type: string }
+        repository: { type: string }
+        tag: { type: string }
+        newTag: { type: string }
     Registry:
       type: object
       required: [server]
