@@ -107,6 +107,20 @@ func TestIncomingWebhooks(t *testing.T) {
 	if j := call(restartHook, http.StatusAccepted); j.Status != jobs.StatusSucceeded || len(rt.actions) != 1 || rt.actions[0].action != runtime.ActionRestart {
 		t.Fatalf("restart job %+v %+v", j, rt.actions)
 	}
+	// Schedules also start and stop (#23).
+	for _, a := range []string{webhooks.ActionStop, webhooks.ActionStart} {
+		j, err := svc.StartAction(context.Background(), webhooks.Action{Environment: "local", Namespace: "default",
+			TargetKind: webhooks.KindContainer, Target: "api", Action: a, User: "schedule", Label: "schedule x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if j = waitDone(t, m, j.ID); j.Status != jobs.StatusSucceeded || j.Kind != "container."+a {
+			t.Fatalf("%s job %+v", a, j)
+		}
+	}
+	if n := len(rt.actions); n != 3 || rt.actions[1].action != runtime.ActionStop || rt.actions[2].action != runtime.ActionStart {
+		t.Fatalf("actions %+v", rt.actions)
+	}
 
 	// The list never shows tokens and records calls.
 	rec := send(t, r, http.MethodGet, "/api/v1/webhooks", "")

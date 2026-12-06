@@ -14,8 +14,12 @@ export const kindLabels: Record<ScheduleKind, string> = {
   backup: "Backup of nerdui",
   "stack.redeploy": "Redeploy stack (pull images)",
   "stack.restart": "Restart stack",
+  "stack.start": "Start stack",
+  "stack.stop": "Stop stack",
   "container.redeploy": "Redeploy container (pull image)",
   "container.restart": "Restart container",
+  "container.start": "Start container",
+  "container.stop": "Stop container",
   "image-updates.check": "Image update check",
   "volume.backup": "Backup of a volume",
 };
@@ -24,8 +28,12 @@ export const kindLabels: Record<ScheduleKind, string> = {
 export const targetKinds: ScheduleKind[] = [
   "stack.redeploy",
   "stack.restart",
+  "stack.start",
+  "stack.stop",
   "container.redeploy",
   "container.restart",
+  "container.start",
+  "container.stop",
 ];
 
 /** Kinds that run in an environment. */

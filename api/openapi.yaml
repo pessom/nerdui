@@ -5117,7 +5117,9 @@ components:
         stopContainers: { type: boolean, description: "Stop running containers using the volume meanwhile and start them again" }
     ScheduleKind:
       type: string
-      enum: [prune, backup, stack.redeploy, stack.restart, container.redeploy, container.restart, image-updates.check, volume.backup]
+      enum: [prune, backup, stack.redeploy, stack.restart, container.redeploy, container.restart, image-updates.check, volume.backup,
+        stack.start, stack.stop, container.start, container.stop]
+      description: "stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23)"
     ScheduleOptions:
       type: object
       additionalProperties: false

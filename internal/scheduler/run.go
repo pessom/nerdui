@@ -239,7 +239,8 @@ func (s *Service) startJob(ctx context.Context, r db.Schedule, user string, wrap
 		return s.Jobs.Start(spec, wrap(func(ctx context.Context, _ *jobs.Output) error {
 			return check(ctx, env)
 		}))
-	case KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart:
+	case KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart,
+		KindStackStart, KindStackStop, KindContainerStart, KindContainerStop:
 		if s.Actions == nil {
 			return jobs.Job{}, fmt.Errorf("%w: actions are not available", errdefs.ErrNotImplemented)
 		}

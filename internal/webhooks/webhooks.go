@@ -38,6 +38,9 @@ const (
 	ActionRedeploy = "redeploy"
 	// ActionRestart restarts as is.
 	ActionRestart = "restart"
+	// ActionStart and ActionStop start and stop as is; schedules use them (#23), webhooks do not.
+	ActionStart = "start"
+	ActionStop  = "stop"
 )
 
 // Store is the database of webhooks; *db.Queries of the write connection implements it.
@@ -341,12 +344,15 @@ func (s *Service) StartAction(ctx context.Context, w Action) (jobs.Job, error) {
 		}
 		rt, compose, dir := env.Runtime, env.Runtime.Compose(), def.Dir
 		spec.Action = string(authz.StacksDeploy)
-		if w.Action == ActionRestart {
-			spec.Kind, spec.Title = "stack.restart", "Restart stack "+name+" ("+w.Label+")"
+		switch w.Action {
+		case ActionRestart, ActionStart, ActionStop:
+			op := map[string]string{ActionRestart: runtime.ComposeRestart, ActionStart: runtime.ComposeStart, ActionStop: runtime.ComposeStop}[w.Action]
+			verb := map[string]string{ActionRestart: "Restart", ActionStart: "Start", ActionStop: "Stop"}[w.Action]
+			spec.Kind, spec.Title = "stack."+w.Action, verb+" stack "+name+" ("+w.Label+")"
 			fn = func(ctx context.Context, out *jobs.Output) error {
-				return compose.Run(ctx, ns, name, dir, runtime.ComposeRestart, runtime.ComposeOptions{}, out)
+				return compose.Run(ctx, ns, name, dir, op, runtime.ComposeOptions{}, out)
 			}
-		} else {
+		default:
 			spec.Kind, spec.Title = "stack.up", "Redeploy stack "+name+" ("+w.Label+")"
 			fn = func(ctx context.Context, out *jobs.Output) error {
 				return runtime.Redeploy(ctx, rt, ns, name, dir, runtime.RedeployOptions{}, out)
@@ -359,12 +365,15 @@ func (s *Service) StartAction(ctx context.Context, w Action) (jobs.Job, error) {
 			return jobs.Job{}, err
 		}
 		spec.Action = string(authz.ContainersWrite)
-		if w.Action == ActionRestart {
-			spec.Kind, spec.Title = "container.restart", "Restart container "+name+" ("+w.Label+")"
+		switch w.Action {
+		case ActionRestart, ActionStart, ActionStop:
+			act := map[string]runtime.Action{ActionRestart: runtime.ActionRestart, ActionStart: runtime.ActionStart, ActionStop: runtime.ActionStop}[w.Action]
+			verb := map[string]string{ActionRestart: "Restart", ActionStart: "Start", ActionStop: "Stop"}[w.Action]
+			spec.Kind, spec.Title = "container."+w.Action, verb+" container "+name+" ("+w.Label+")"
 			fn = func(ctx context.Context, _ *jobs.Output) error {
-				return containers.Do(ctx, ns, id, runtime.ActionRestart, runtime.ActionOptions{})
+				return containers.Do(ctx, ns, id, act, runtime.ActionOptions{})
 			}
-		} else {
+		default:
 			spec.Kind, spec.Title = "container.recreate", "Redeploy container "+name+" ("+w.Label+")"
 			fn = func(ctx context.Context, out *jobs.Output) error {
 				cur, err := containers.Spec(ctx, ns, id)

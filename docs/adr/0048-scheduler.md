@@ -48,3 +48,13 @@ interval (ADR-0040).
 
 - Removing the image update schedule turns scheduled checks off; it is not created again.
 - The systemd unit has a private `/tmp`: backup directories must be elsewhere.
+
+## Update: start and stop (#23)
+
+Four kinds start or stop a stack or a container as is: `stack.start`, `stack.stop`,
+`container.start` and `container.stop`, for example a test environment only during working
+hours (two schedules, `0 8 * * 1-5` and `0 19 * * 1-5`). They use the same shared action code
+as restarts (`compose start`/`stop`, the container's start and stop), which marks the stop as
+expected so that it is not reported as a crash. Webhooks keep only redeploy and restart.
+Migration 24 rebuilds the schedule tables to allow the new kinds.
+

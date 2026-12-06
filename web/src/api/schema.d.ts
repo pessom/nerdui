@@ -4034,8 +4034,11 @@ export interface components {
             /** @description Stop running containers using the volume meanwhile and start them again */
             stopContainers?: boolean;
         };
-        /** @enum {string} */
-        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup";
+        /**
+         * @description stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23)
+         * @enum {string}
+         */
+        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop";
         /** @description prune: what to remove; backup: directory on the host (default <data-dir>/backups) and how many archives to keep (default 7); volume.backup: the backup target, how many archives to keep (default 7) and whether containers using the volume are stopped meanwhile */
         ScheduleOptions: {
             containers?: boolean;
