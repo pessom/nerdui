@@ -149,6 +149,7 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 		r.Method(http.MethodPut, "/stacks/{name}/files/{file}", g.Protect(authz.StacksWrite, h.putStackFile))
 		r.Method(http.MethodPost, "/stacks/{name}/validate", g.Protect(authz.StacksWrite, h.validateStack))
 		r.Method(http.MethodGet, "/stacks/{name}/tree", g.Protect(authz.StacksRead, h.getStackTree))
+		r.Method(http.MethodGet, "/stacks/{name}/graph", g.Protect(authz.StacksRead, h.getStackGraph))
 		r.Method(http.MethodGet, "/stacks/{name}/tree/file", g.Protect(authz.StacksRead, h.getStackPath))
 		r.Method(http.MethodPut, "/stacks/{name}/tree/file", g.Protect(authz.StacksWrite, h.putStackPath))
 		r.Method(http.MethodDelete, "/stacks/{name}/tree/file", g.Protect(authz.StacksWrite, h.deleteStackPath))

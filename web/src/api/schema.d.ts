@@ -2726,6 +2726,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environments/{env}/stacks/{name}/graph": {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+                name: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * How the stack's services relate
+         * @description Requires `stacks:read` (#32). The project as compose-go loads it (variables,
+         *     includes, profiles): each service's dependencies with their conditions, the networks
+         *     it joins and what it mounts, and the project's networks and volumes with their names on
+         *     the host. Services of every profile are included.
+         */
+        get: operations["getStackGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/stacks/{name}/tree": {
         parameters: {
             query?: never;
@@ -5322,6 +5352,56 @@ export interface components {
             repository: string;
             tag: string;
             newTag: string;
+        };
+        StackGraph: {
+            services: {
+                name: string;
+                image?: string;
+                build?: boolean;
+                profiles?: string[];
+                dependsOn: {
+                    service: string;
+                    /**
+                     * @example service_started
+                     * @example service_healthy
+                     * @example service_completed_successfully
+                     */
+                    condition: string;
+                    required: boolean;
+                }[];
+                /** @description Keys of the project's networks */
+                networks: string[];
+                mounts: {
+                    /**
+                     * @example volume
+                     * @example bind
+                     * @example tmpfs
+                     */
+                    type: string;
+                    /** @description A volume's key, or a bind mount's host path */
+                    source?: string;
+                    target: string;
+                    readOnly?: boolean;
+                }[];
+                /**
+                 * @example [
+                 *       "8080:80/tcp"
+                 *     ]
+                 */
+                ports?: string[];
+            }[];
+            networks: {
+                key: string;
+                /** @description Name on the host */
+                name: string;
+                external?: boolean;
+            }[];
+            volumes: {
+                key: string;
+                /** @description Name on the host */
+                name: string;
+                external?: boolean;
+            }[];
         };
         Registry: {
             /** @description Key in the docker config, e.g. https://index.docker.io/v1/ */
@@ -10445,6 +10525,38 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             415: components["responses"]["Error"];
+        };
+    };
+    getStackGraph: {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Graph */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StackGraph"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getStackTree: {

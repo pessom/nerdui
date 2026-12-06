@@ -35,15 +35,17 @@ import { StackFilePanel } from "../../../../features/stacks/StackFilePanel";
 import { StackFilesPanel } from "../../../../features/stacks/StackFilesPanel";
 import { StackLogsPanel } from "../../../../features/stacks/StackLogsPanel";
 import { StackMode, StackStatus } from "../../../../features/stacks/StackStatus";
+import { StackGraph } from "../../../../features/stacks/StackGraph";
 import { VariablesEditor } from "../../../../features/variables/VariablesEditor";
 import { useCan } from "../../../../lib/permissions";
 
 const envRoute = getRouteApi("/_app/env/$env");
 
-type Tab = "services" | "logs" | "compose" | "env" | "files" | "variables";
+type Tab = "services" | "logs" | "graph" | "compose" | "env" | "files" | "variables";
 const isTab = (t: unknown): t is Tab =>
   t === "services" ||
   t === "logs" ||
+  t === "graph" ||
   t === "compose" ||
   t === "env" ||
   t === "files" ||
@@ -229,7 +231,11 @@ function StackPage() {
             const editable = stack.data.mode !== "unmanaged" && !!stack.data.composeFile;
             const shown =
               !editable &&
-              (tab === "compose" || tab === "env" || tab === "files" || tab === "variables")
+              (tab === "compose" ||
+                tab === "env" ||
+                tab === "files" ||
+                tab === "variables" ||
+                (tab === "graph" && !stack.data.composeFile))
                 ? "services"
                 : tab;
             const ids = stack.data.services
@@ -249,6 +255,7 @@ function StackPage() {
                 <Tabs.List mb="md">
                   <Tabs.Tab value="services">Services</Tabs.Tab>
                   <Tabs.Tab value="logs">Logs</Tabs.Tab>
+                  {stack.data.composeFile && <Tabs.Tab value="graph">Graph</Tabs.Tab>}
                   {editable && <Tabs.Tab value="compose">{stack.data.composeFile}</Tabs.Tab>}
                   {editable && <Tabs.Tab value="env">.env</Tabs.Tab>}
                   {editable && <Tabs.Tab value="files">Files</Tabs.Tab>}
@@ -265,6 +272,18 @@ function StackPage() {
                       namespace={namespace}
                       services={stack.data.services.map((s) => s.name)}
                       containerIds={ids}
+                    />
+                  )}
+                </Tabs.Panel>
+                <Tabs.Panel value="graph">
+                  {shown === "graph" && (
+                    <StackGraph
+                      env={env}
+                      namespace={namespace}
+                      name={name}
+                      containers={Object.fromEntries(
+                        stack.data.services.map((s) => [s.name, s.containers[0]?.id]),
+                      )}
                     />
                   )}
                 </Tabs.Panel>

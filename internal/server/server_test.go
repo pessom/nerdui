@@ -503,6 +503,7 @@ func TestRouteAuthorization(t *testing.T) {
 		"PUT /api/v1/environments/{env}/stacks/{name}/files/{file}":             "stacks:write",
 		"POST /api/v1/environments/{env}/stacks/{name}/validate":                "stacks:write",
 		"GET /api/v1/environments/{env}/stacks/{name}/tree":                     "stacks:read",
+		"GET /api/v1/environments/{env}/stacks/{name}/graph":                    "stacks:read",
 		"GET /api/v1/environments/{env}/stacks/{name}/tree/file":                "stacks:read",
 		"PUT /api/v1/environments/{env}/stacks/{name}/tree/file":                "stacks:write",
 		"DELETE /api/v1/environments/{env}/stacks/{name}/tree/file":             "stacks:write",

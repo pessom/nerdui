@@ -307,6 +307,10 @@ func (fc fakeCompose) Describe(_ context.Context, dir, file string) (runtime.Com
 	return runtime.ComposeProject{Name: filepath.Base(dir), Services: []string{"web"}, Files: []string{file}}, nil
 }
 
+func (fc fakeCompose) Graph(context.Context, string, string, string, string) (runtime.StackGraph, error) {
+	return runtime.StackGraph{Services: []runtime.GraphService{{Name: "web", DependsOn: []runtime.GraphDependency{{Service: "db", Condition: "service_healthy"}}}, {Name: "db"}}}, nil
+}
+
 func (fc fakeCompose) Services(_ context.Context, _, project, _, _ string) ([]string, error) {
 	svcs, ok := fc.f.services[project]
 	if !ok {

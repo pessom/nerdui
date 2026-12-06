@@ -9,6 +9,10 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- Stack graph (#32): a Graph tab on the stack page shows what each service depends on (with the
+  condition: started, healthy, completed), the networks it joins and the volumes it mounts,
+  services in profiles included. A service opens its container, a network or volume its list.
+  `GET /api/v1/environments/<env>/stacks/<name>/graph`.
 - Browsing registries (#50, #94, ADR-0066): the Registries page searches Docker Hub or a
   registry's catalog, lists a repository's tags (with sizes and dates on Docker Hub), shows what
   a tag points to (digest, platforms, sizes, creation time), pulls it, copies it to a new tag
