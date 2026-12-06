@@ -7,6 +7,21 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.3.0-alpha.5] - 2026-12-06
+
+Fifth pre-release of 0.3: remote environments are complete (ADR-0062). Highlights:
+
+- schedules, variables, webhooks, Git credentials, host alerts and backup targets of remote
+  hosts, managed from the server and kept by their agents;
+- notifications and audit results from the agents' work;
+- a server that manages agents only (`--no-local-environment`), and a Server settings page.
+
+### Upgrade notes
+
+- No database migration. Upgrade the server and the agents together (same major.minor).
+- Notifications, sign-in security, single sign-on and backups of nerdui moved from an
+  environment's Settings page to **Server settings** in the menu.
+
 ### Added
 
 - Remote environments (ADR-0062, phase 2): the Schedules page lists the schedules of every
@@ -726,7 +741,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.4...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.5...HEAD
+[0.3.0-alpha.5]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.4...v0.3.0-alpha.5
 [0.3.0-alpha.4]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.3...v0.3.0-alpha.4
 [0.3.0-alpha.3]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.2...v0.3.0-alpha.3
 [0.3.0-alpha.2]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.1...v0.3.0-alpha.2
