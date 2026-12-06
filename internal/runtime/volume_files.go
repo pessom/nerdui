@@ -182,6 +182,11 @@ func (cv clientVolumes) PreviewFile(namespace, name, file string) (VolumeFile, e
 		return VolumeFile{}, err
 	}
 	defer f.Close()
+	return previewOf(f, fi, file)
+}
+
+// previewOf reads the beginning of an open regular file: its text, or that it is binary.
+func previewOf(f io.Reader, fi fs.FileInfo, file string) (VolumeFile, error) {
 	buf, err := io.ReadAll(io.LimitReader(f, MaxPreviewBytes))
 	if err != nil {
 		return VolumeFile{}, fileErr(file, err)
@@ -270,14 +275,15 @@ func (cv clientVolumes) Download(namespace, name, target string) (VolumeDownload
 	}
 	return VolumeDownload{
 		Name: base + ".tar.gz", Size: -1,
-		Write: func(w io.Writer) error { return writeTarGz(root, p, base, w) },
+		Write: func(w io.Writer) error { return writeTarGz(root, p, base, nil, w) },
 		Close: root.Close,
 	}, nil
 }
 
 // writeTarGz writes the tree under dir as a gzip-compressed tar archive whose entries start
-// with prefix/. Symlinks are stored as links; sockets and devices are skipped.
-func writeTarGz(root *os.Root, dir, prefix string, w io.Writer) error {
+// with prefix/. Symlinks are stored as links; sockets and devices are skipped, and so are the
+// directories skipDir reports (nil: none).
+func writeTarGz(root *os.Root, dir, prefix string, skipDir func(p string) bool, w io.Writer) error {
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
 	err := fs.WalkDir(root.FS(), dir, func(p string, _ fs.DirEntry, err error) error {
@@ -287,6 +293,9 @@ func writeTarGz(root *os.Root, dir, prefix string, w io.Writer) error {
 		fi, err := root.Lstat(p)
 		if err != nil {
 			return err
+		}
+		if fi.IsDir() && p != dir && skipDir != nil && skipDir(p) {
+			return fs.SkipDir
 		}
 		var link string
 		switch {

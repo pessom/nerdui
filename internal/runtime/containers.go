@@ -82,6 +82,8 @@ type Containers interface {
 	Logs(ctx context.Context, namespace, id string, opts LogOptions, emit LogEmitter) error
 	// Top lists the processes of the running container with the exact id (#20).
 	Top(ctx context.Context, namespace, id string) ([]Process, error)
+	// Files browses and changes the files of a running container (#21, ADR-0064).
+	Files() ContainerFiles
 	// Stats samples the running container with the exact id every interval (#16).
 	Stats(ctx context.Context, namespace, id string, interval time.Duration, emit StatsEmitter) error
 	// Exec runs an interactive process with a terminal until it exits or ctx ends (#15).

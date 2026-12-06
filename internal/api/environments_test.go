@@ -32,6 +32,7 @@ import (
 )
 
 type fakeRuntime struct {
+	files      runtime.ContainerFiles
 	v          runtime.Versions
 	ns         []string
 	err        error
@@ -190,6 +191,8 @@ func (f *fakeRuntime) Create(_ context.Context, _ string, spec runtime.CreateSpe
 	_, _ = io.WriteString(out, "Created\n")
 	return f.createID, f.createErr
 }
+
+func (f *fakeRuntime) Files() runtime.ContainerFiles { return f.files }
 
 func (f *fakeRuntime) Top(_ context.Context, ns, _ string) ([]runtime.Process, error) {
 	f.mu.Lock()

@@ -35,7 +35,7 @@ func TestRestoreVolume(t *testing.T) {
 	must(err)
 	defer root.Close() //nolint:errcheck // test
 	var archive bytes.Buffer
-	must(writeTarGz(root, ".", "pgdata", &archive))
+	must(writeTarGz(root, ".", "pgdata", nil, &archive))
 
 	vol := filepath.Join(t.TempDir(), "pgdata", "_data")
 	must(os.MkdirAll(vol, 0o755))

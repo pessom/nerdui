@@ -4763,6 +4763,143 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/containers/{id}/files:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - $ref: "#/components/parameters/ContainerID"
+      - $ref: "#/components/parameters/Namespace"
+    get:
+      tags: [containers]
+      operationId: listContainerFiles
+      summary: List a directory inside a running container
+      description: |
+        Requires `containers:exec` (#21, ADR-0064); off with `--disable-exec` (403). Paths
+        resolve as inside the container, through its volumes and absolute symlinks, and never
+        leave it. 409 while the container is not running. Directories first, at most 5000
+        entries (`truncated`).
+      parameters:
+        - { name: path, in: query, schema: { type: string, default: / }, description: Directory in the container }
+      responses:
+        "200":
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, truncated]
+                properties:
+                  entries:
+                    type: array
+                    items: { $ref: "#/components/schemas/VolumeEntry" }
+                  truncated: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/containers/{id}/files/preview:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - $ref: "#/components/parameters/ContainerID"
+      - $ref: "#/components/parameters/Namespace"
+    get:
+      tags: [containers]
+      operationId: previewContainerFile
+      summary: The beginning of a file inside a running container
+      description: Requires `containers:exec`. Up to 256 KiB of text; binary files are flagged.
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [size, modTime, content, binary, truncated]
+                properties:
+                  size: { type: integer, format: int64 }
+                  modTime: { type: string, format: date-time }
+                  content: { type: string }
+                  binary: { type: boolean }
+                  truncated: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/containers/{id}/files/download:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - $ref: "#/components/parameters/ContainerID"
+      - $ref: "#/components/parameters/Namespace"
+    get:
+      tags: [containers]
+      operationId: downloadContainerFile
+      summary: Download a file, or a directory as .tar.gz, from a running container
+      description: |
+        Requires `containers:exec`. Symlinks are archived as links; /proc, /sys and other
+        kernel pseudo filesystems are left out.
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The file, or a gzip-compressed tar archive
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            application/gzip:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/containers/{id}/files/upload:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - $ref: "#/components/parameters/ContainerID"
+      - $ref: "#/components/parameters/Namespace"
+    post:
+      tags: [containers]
+      operationId: uploadContainerFiles
+      summary: Upload files into a directory of a running container
+      description: |
+        Requires `containers:exec`. Each `file` part is written into the directory `path` by
+        the host's root with mode 0644, replacing a regular file of its name; symlinks, devices
+        and pipes are not replaced. At most 2 GiB per file. Unsafe request — send the CSRF token.
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: array, items: { type: string, format: binary } }
+      responses:
+        "200":
+          description: Written files
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [files]
+                properties:
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, size]
+                      properties:
+                        name: { type: string }
+                        size: { type: integer, format: int64 }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/containers/{id}/exec:
     parameters:
       - $ref: "#/components/parameters/Env"

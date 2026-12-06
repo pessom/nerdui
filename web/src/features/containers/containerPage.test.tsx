@@ -211,6 +211,71 @@ describe("container page", () => {
     await waitFor(() => expect(n).toBe(2));
   });
 
+  it("browses, previews and uploads files inside the container", async () => {
+    const { calls } = setup({
+      [`GET ${base}/${id}/files`]: (c) =>
+        json(200, {
+          truncated: false,
+          entries:
+            c.query.get("path") === "/"
+              ? [
+                  {
+                    name: "etc",
+                    type: "dir",
+                    size: 0,
+                    mode: "drwxr-xr-x",
+                    modTime: "2027-03-01T10:00:00Z",
+                  },
+                  {
+                    name: "bin",
+                    type: "symlink",
+                    size: 7,
+                    mode: "Lrwxrwxrwx",
+                    modTime: "2027-03-01T10:00:00Z",
+                    target: "/usr/bin",
+                    targetType: "dir",
+                  },
+                ]
+              : [
+                  {
+                    name: "app.conf",
+                    type: "file",
+                    size: 4,
+                    mode: "-rw-r--r--",
+                    modTime: "2027-03-01T10:00:00Z",
+                  },
+                ],
+        }),
+      [`GET ${base}/${id}/files/preview`]: () =>
+        json(200, {
+          size: 4,
+          modTime: "2027-03-01T10:00:00Z",
+          content: "a=1\n",
+          binary: false,
+          truncated: false,
+        }),
+      [`POST ${base}/${id}/files/upload`]: () =>
+        json(200, { files: [{ name: "new.txt", size: 2 }] }),
+    });
+    renderApp(`/env/local/containers/${id}?tab=files`);
+
+    const table = await screen.findByRole("table", { name: "Container files" });
+    expect(within(table).getByText("→ /usr/bin")).toBeInTheDocument();
+    fireEvent.click(within(table).getByRole("button", { name: "etc" }));
+    fireEvent.click(await screen.findByRole("button", { name: "app.conf" }));
+    expect(await screen.findByLabelText("File content")).toHaveTextContent("a=1");
+    fireEvent.click(screen.getByRole("button", { name: /Back to/ }));
+
+    await screen.findByRole("button", { name: "Upload" });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["hi"], "new.txt")] } });
+    await waitFor(() => {
+      const up = calls.find((c) => c.method === "POST" && c.path.endsWith("/files/upload"));
+      expect(up?.query.get("path")).toBe("/etc");
+    });
+    expect(await screen.findByText("1 file uploaded")).toBeInTheDocument();
+  });
+
   it("shows the full JSON and requests sizes on demand", async () => {
     const { calls } = setup();
     renderApp(`/env/local/containers/${id}?tab=inspect`);
