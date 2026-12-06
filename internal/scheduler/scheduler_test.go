@@ -98,7 +98,8 @@ func newHarness(t *testing.T) *harness {
 // waitRun waits until the newest run of a schedule is not running.
 func (h *harness) waitRun(t *testing.T, id int64) Run {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	// Encrypted backups derive their key with Argon2: several seconds on a busy CI runner.
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		runs, err := h.s.Runs(context.Background(), id)
 		if err != nil {
