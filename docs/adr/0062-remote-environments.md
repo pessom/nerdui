@@ -161,6 +161,12 @@ the server (ADR-0019, ADR-0039).
    its agent without checking the token, which only the agent knows by its hash; it answers
    404 for an unknown environment and 503 while the agent is offline. Webhook management
    follows the other per-environment items (`?environment=`, merged list).
+   Secrets: instead of sending the server's secrets to agents, the secrets a remote host needs
+   are entered for that host and kept by its agent, like its backup targets: Git credentials
+   and known SSH hosts are per-environment items (`?environment=`). A secret then exists only
+   where it is used, nothing is replicated or kept in sync, and a deploy key generated for a
+   host is that host's own. Registry logins already were per environment (`nerdctl login` on
+   the host). This replaces the "Secrets the agent needs ... are sent to it" paragraph above.
 
 ## Consequences
 

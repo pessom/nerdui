@@ -22,6 +22,9 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 - Webhooks of remote hosts (ADR-0062, phase 3): managed on the host's Settings page; their URL
   points to the server, which forwards each call to the host's agent by the token's prefix (the
   environment ID). Git stack webhooks on remote hosts work the same way.
+- Git credentials and trusted SSH hosts of remote hosts: managed on the host's Settings page
+  and kept by its agent, which clones the repositories; Git stacks and image builds on the
+  host use them. `?environment=` on `/git/credentials` and `/git/known-hosts`.
 
 ## [0.3.0-alpha.4] - 2026-12-05
 

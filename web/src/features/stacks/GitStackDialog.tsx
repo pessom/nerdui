@@ -36,7 +36,7 @@ export function GitStackDialog({
 }) {
   const queryClient = useQueryClient();
   const jobs = useJobsPanel();
-  const credentials = useQuery({ ...gitCredentialsQuery, enabled: opened });
+  const credentials = useQuery({ ...gitCredentialsQuery(env), enabled: opened });
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);

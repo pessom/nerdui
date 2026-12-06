@@ -98,6 +98,9 @@ the server is unreachable:
   with its environment ID (`https://server/api/v1/hooks/web-1.…`). While the agent is
   offline, calls get `503`, so CI systems retry them. The same goes for the webhooks of Git
   stacks deployed on the host.
+- **Git credentials and trusted SSH hosts**: on the host's **Settings** page. The host's
+  agent clones the repositories of its Git stacks and image builds, so their tokens and deploy
+  keys are stored there only; a deploy key generated for a host is that host's own.
 - **Global variables, host alerts and volume backup targets**: on the host's **Settings**
   page. A backup target of a remote host is written by that host, so a local directory is on
   the host and S3 credentials are stored by its agent.
@@ -106,8 +109,7 @@ Through the API, requests about these items name the environment with `?environm
 (or, when creating a schedule, its `environment` field); without it they mean the server's own
 items.
 
-Notifications, sign-in, Git credentials and backups of nerdui's own settings stay
-server-wide.
+Notifications, sign-in and backups of nerdui's own settings stay server-wide.
 
 ## Notifications and the audit log
 

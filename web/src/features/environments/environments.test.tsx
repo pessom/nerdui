@@ -141,6 +141,8 @@ describe("environments", () => {
       "GET /api/v1/variables": () => json(200, { variables: [] }),
       "GET /api/v1/backup-targets": () => json(200, { targets: [] }),
       "GET /api/v1/webhooks": () => json(200, { webhooks: [] }),
+      "GET /api/v1/git/credentials": () => json(200, { credentials: [] }),
+      "GET /api/v1/git/known-hosts": () => json(200, { hosts: [] }),
       "GET /api/v1/settings/host-alerts": () =>
         json(200, {
           cpu: { enabled: false, percent: 90, minutes: 5 },
@@ -158,6 +160,8 @@ describe("environments", () => {
         "/api/v1/backup-targets",
         "/api/v1/settings/host-alerts",
         "/api/v1/webhooks",
+        "/api/v1/git/credentials",
+        "/api/v1/git/known-hosts",
       ])
         expect(calls.find((c) => c.path === p)?.query.get("environment")).toBe("edge");
     });

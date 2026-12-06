@@ -19,6 +19,7 @@ import (
 	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/environment"
+	"github.com/pessom/nerdui/internal/gitstacks"
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/scheduler"
 	"github.com/pessom/nerdui/internal/secretbox"
@@ -199,6 +200,7 @@ func TestRemoteItems(t *testing.T) {
 	token := created["enrolment"].(map[string]any)["token"].(string)
 	startAgent(ctx, t, srv.URL, token, hub, func(cfg *Config) {
 		cfg.Schedules, cfg.Variables = itemServices(ctx, t, cfg.Environments)
+		cfg.GitStacks = &gitstacks.Service{Dir: t.TempDir(), Store: lastStoreFor(ctx, t)}
 	})
 
 	prune := func(name, env string) map[string]any {
@@ -247,6 +249,19 @@ func TestRemoteItems(t *testing.T) {
 	_, localVars := call(http.MethodGet, "/api/v1/variables", nil)
 	if len(remoteVars["variables"].([]any)) != 1 || len(localVars["variables"].([]any)) != 0 {
 		t.Fatalf("variables: remote %v, local %v", remoteVars, localVars)
+	}
+
+	// Git credentials are kept where the repositories are cloned.
+	cred := map[string]any{"name": "ci", "kind": "token", "username": "bot", "secret": "s3cret"}
+	if code, out := call(http.MethodPost, "/api/v1/git/credentials?environment=edge", cred); code != http.StatusCreated {
+		t.Fatalf("remote credential = %d %v", code, out)
+	}
+	_, creds := call(http.MethodGet, "/api/v1/git/credentials?environment=edge", nil)
+	if list := creds["credentials"].([]any); len(list) != 1 || list[0].(map[string]any)["secret"] != nil {
+		t.Fatalf("remote credentials = %v", creds)
+	}
+	if code, _ := call(http.MethodGet, "/api/v1/git/credentials", nil); code != http.StatusNotImplemented {
+		t.Fatalf("server credentials without Git stacks = %d", code)
 	}
 
 	// An offline agent is reported, not hidden.

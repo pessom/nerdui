@@ -41,30 +41,31 @@ type Kind = GitCredential["kind"];
 type Input = components["schemas"]["GitCredentialInput"];
 
 /** Saved Git credentials (#93) and trusted SSH host keys of Git stacks (#37, ADR-0039). */
-export function GitCredentialsSettingsCard() {
+export function GitCredentialsSettingsCard({ env }: { env: string }) {
   const queryClient = useQueryClient();
   const { prefs } = usePreferences();
-  const credentials = useQuery(gitCredentialsQuery);
-  const hosts = useQuery(gitKnownHostsQuery);
+  const credentials = useQuery(gitCredentialsQuery(env));
+  const hosts = useQuery(gitKnownHostsQuery(env));
+  const query = { environment: env };
   const [editing, setEditing] = useState<GitCredential | "new" | null>(null);
   const [removing, setRemoving] = useState<GitCredential | null>(null);
   const [forgetting, setForgetting] = useState<GitKnownHost | null>(null);
   const remove = useMutation({
     mutationFn: (id: number) =>
-      unwrapEmpty(api.DELETE("/api/v1/git/credentials/{id}", { params: { path: { id } } })),
+      unwrapEmpty(api.DELETE("/api/v1/git/credentials/{id}", { params: { path: { id }, query } })),
     onSuccess: () => {
       setRemoving(null);
-      void queryClient.invalidateQueries({ queryKey: gitCredentialsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: gitCredentialsQuery(env).queryKey });
     },
     onError: (e) =>
       notifications.show({ color: "red", title: "Cannot remove", message: e.message }),
   });
   const forget = useMutation({
     mutationFn: (host: string) =>
-      unwrapEmpty(api.DELETE("/api/v1/git/known-hosts", { params: { query: { host } } })),
+      unwrapEmpty(api.DELETE("/api/v1/git/known-hosts", { params: { query: { host, ...query } } })),
     onSuccess: () => {
       setForgetting(null);
-      void queryClient.invalidateQueries({ queryKey: gitKnownHostsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: gitKnownHostsQuery(env).queryKey });
     },
     onError: (e) =>
       notifications.show({ color: "red", title: "Cannot forget the host", message: e.message }),
@@ -211,6 +212,7 @@ export function GitCredentialsSettingsCard() {
 
       {editing && (
         <CredentialDialog
+          env={env}
           credential={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
         />
@@ -282,12 +284,15 @@ function CopyPublicKey({ value, name }: { value: string; name: string }) {
 }
 
 function CredentialDialog({
+  env,
   credential,
   onClose,
 }: {
+  env: string;
   credential: GitCredential | null;
   onClose: () => void;
 }) {
+  const query = { environment: env };
   const queryClient = useQueryClient();
   const [name, setName] = useState(credential?.name ?? "");
   const [kind, setKind] = useState<Kind>(credential?.kind ?? "token");
@@ -312,14 +317,14 @@ function CredentialDialog({
       return credential
         ? unwrap(
             api.PUT("/api/v1/git/credentials/{id}", {
-              params: { path: { id: credential.id } },
+              params: { path: { id: credential.id }, query },
               body,
             }),
           )
-        : unwrap(api.POST("/api/v1/git/credentials", { body }));
+        : unwrap(api.POST("/api/v1/git/credentials", { params: { query }, body }));
     },
     onSuccess: (c) => {
-      void queryClient.invalidateQueries({ queryKey: gitCredentialsQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: gitCredentialsQuery(env).queryKey });
       // Show a new public key so it can be added as a deploy key right away.
       if (generating && c.publicKey) setSaved(c);
       else onClose();
