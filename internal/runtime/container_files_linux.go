@@ -310,7 +310,8 @@ func uploadIn(root, dir, name string, r io.Reader) (int64, error) {
 	if err != nil {
 		return 0, containerFileErr(full, err)
 	}
-	f := os.NewFile(uintptr(fd), full)
+	// The descriptor is the file; its name is only shown in errors, which use full.
+	f := os.NewFile(uintptr(fd), "upload")
 	defer f.Close() //nolint:errcheck // checked below
 	fail := func(n int64, err error) (int64, error) {
 		_ = unix.Unlinkat(dirfd, name, 0) // no partial file
