@@ -3723,6 +3723,27 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/host/shell:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    get:
+      tags: [environments]
+      operationId: hostShell
+      summary: A root shell on the host (WebSocket)
+      description: |
+        Requires `host:exec` (#67, ADR-0065), which only `admin` has by default, and
+        `--enable-host-shell` on the host (403 otherwise; `features.hostShell` tells). The
+        protocol is the container terminal's: binary frames carry input and output, text
+        frames `{"type":"resize","cols","rows"}`; the session ends with `{"exitCode"}` and
+        "end". Closing the WebSocket kills the shell and what it started. Opening a session
+        is recorded in the audit log. A remote host's shell runs on its agent.
+      parameters:
+        - { name: cols, in: query, schema: { type: integer } }
+        - { name: rows, in: query, schema: { type: integer } }
+      responses:
+        "101": { description: Switching to WebSocket }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/host/metrics:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -5704,6 +5725,7 @@ components:
               properties:
                 exec: { type: boolean, description: "False when the web terminal is disabled (--disable-exec)" }
                 metricsHistory: { type: boolean, description: "True when a Prometheus connection is configured (#176)" }
+                hostShell: { type: boolean, description: "True when the host allows a shell on it (--enable-host-shell, #67)" }
             warnings:
               type: array
               description: >-
@@ -6372,7 +6394,7 @@ components:
     Permission:
       type: string
       description: An authorization action (ADR-0009)
-      enum: [jobs:read, containers:read, containers:operate, containers:write, containers:exec, images:read, images:write, volumes:read, volumes:write, networks:read, networks:write, stacks:read, stacks:write, stacks:deploy, namespaces:read, namespaces:write, system:read, system:prune, registries:read, registries:write, users:read, users:write, settings:read, settings:write, audit:read, environments:write]
+      enum: [jobs:read, containers:read, containers:operate, containers:write, containers:exec, images:read, images:write, volumes:read, volumes:write, networks:read, networks:write, stacks:read, stacks:write, stacks:deploy, namespaces:read, namespaces:write, system:read, system:prune, registries:read, registries:write, users:read, users:write, settings:read, settings:write, audit:read, environments:write, host:exec]
     GitCommit:
       type: object
       required: [hash, message, author, date]

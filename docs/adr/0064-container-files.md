@@ -38,7 +38,8 @@ host's view naively lets a symlink in the container reach the host's files.
   failed upload leaves no partial file.
 - Reading or writing a container's files gives what a shell in it gives: they need
   `containers:exec`, the terminal's permission (ADR-0058), and `--disable-exec` turns them off.
-  Uploads are audited like other changes.
+  Uploads are audited like other changes; listings, previews and downloads are reads and are
+  not recorded (only a WebSocket with this permission is a terminal session for the log).
 - The UI shows a Files tab on the container page, with the volume browser's component.
 
 ## Consequences

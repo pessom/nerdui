@@ -65,6 +65,9 @@ const (
 	// EnvironmentsWrite adds, changes and removes remote environments and enrols their
 	// agents (#69, ADR-0062). Listing environments needs only system:read.
 	EnvironmentsWrite Action = "environments:write"
+	// HostExec opens a root shell on a host (#67, ADR-0065): administration, never part of
+	// another built-in role, and only where the host turns it on (--enable-host-shell).
+	HostExec Action = "host:exec"
 )
 
 var catalog = []Action{
@@ -76,7 +79,7 @@ var catalog = []Action{
 	NamespacesRead, NamespacesWrite,
 	SystemRead, SystemPrune,
 	RegistriesRead, RegistriesWrite, UsersRead, UsersWrite, SettingsRead, SettingsWrite, AuditRead,
-	EnvironmentsWrite,
+	EnvironmentsWrite, HostExec,
 }
 
 // All returns every known action.
@@ -103,7 +106,7 @@ var Always = []Action{SessionSelf, JobsRead}
 // adminArea reports whether a belongs to administration: users, settings and the audit log.
 func adminArea(a Action) bool {
 	switch a {
-	case UsersRead, UsersWrite, SettingsRead, SettingsWrite, AuditRead, EnvironmentsWrite:
+	case UsersRead, UsersWrite, SettingsRead, SettingsWrite, AuditRead, EnvironmentsWrite, HostExec:
 		return true
 	}
 	return false

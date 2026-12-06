@@ -220,6 +220,10 @@ func TestBuiltinRoles(t *testing.T) {
 		a    Action
 		want bool
 	}{
+		{RoleAdmin, HostExec, true},
+		{RoleEditor, HostExec, false},
+		{RoleOperator, HostExec, false},
+		{RoleViewer, HostExec, false},
 		{RoleEditor, ContainersWrite, true},
 		{RoleEditor, SettingsRead, true},
 		{RoleEditor, SettingsWrite, false},
@@ -271,5 +275,21 @@ func TestRolesAuthorizer(t *testing.T) {
 		if err := az.Authorize(ctx, Subject{Role: c.role}, c.a, Resource{}); !errors.Is(err, ErrForbidden) {
 			t.Errorf("%s %s: %v", c.role, c.a, err)
 		}
+	}
+}
+
+// A host shell is a session like a container's terminal: recorded when it opens (#67).
+func TestHostShellAudited(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/local/host/shell", nil)
+	r.Header.Set("Upgrade", "websocket")
+	if !audited(r, HostExec) || !audited(r, ContainersExec) || audited(r, ContainersRead) {
+		t.Error("terminal sessions must be audited, reads not")
+	}
+	// The files of a container need containers:exec too: reading them is not a session, an
+	// upload is a change (ADR-0064).
+	get := httptest.NewRequest(http.MethodGet, "/api/v1/environments/local/containers/x/files/download", nil)
+	post := httptest.NewRequest(http.MethodPost, "/api/v1/environments/local/containers/x/files/upload", nil)
+	if audited(get, ContainersExec) || !audited(post, ContainersExec) || terminalSession(post, ContainersExec) {
+		t.Error("file reads are not audited, uploads are, and neither is a terminal session")
 	}
 }

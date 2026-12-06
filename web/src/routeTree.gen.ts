@@ -27,6 +27,7 @@ import { Route as AppEnvEnvRouteImport } from './routes/_app/env/$env'
 import { Route as AppEnvEnvIndexRouteImport } from './routes/_app/env/$env/index'
 import { Route as AppEnvEnvContainersRouteImport } from './routes/_app/env/$env/containers'
 import { Route as AppEnvEnvEventsRouteImport } from './routes/_app/env/$env/events'
+import { Route as AppEnvEnvHostShellRouteImport } from './routes/_app/env/$env/host-shell'
 import { Route as AppEnvEnvImagesRouteImport } from './routes/_app/env/$env/images'
 import { Route as AppEnvEnvNamespacesRouteImport } from './routes/_app/env/$env/namespaces'
 import { Route as AppEnvEnvNetworksRouteImport } from './routes/_app/env/$env/networks'
@@ -130,6 +131,11 @@ const AppEnvEnvEventsRoute = AppEnvEnvEventsRouteImport.update({
   path: '/events',
   getParentRoute: () => AppEnvEnvRoute,
 } as any)
+const AppEnvEnvHostShellRoute = AppEnvEnvHostShellRouteImport.update({
+  id: '/host-shell',
+  path: '/host-shell',
+  getParentRoute: () => AppEnvEnvRoute,
+} as any)
 const AppEnvEnvImagesRoute = AppEnvEnvImagesRouteImport.update({
   id: '/images',
   path: '/images',
@@ -214,6 +220,7 @@ export interface FileRoutesByFullPath {
   '/env/$env': typeof AppEnvEnvRouteWithChildren
   '/env/$env/containers': typeof AppEnvEnvContainersRoute
   '/env/$env/events': typeof AppEnvEnvEventsRoute
+  '/env/$env/host-shell': typeof AppEnvEnvHostShellRoute
   '/env/$env/images': typeof AppEnvEnvImagesRoute
   '/env/$env/namespaces': typeof AppEnvEnvNamespacesRoute
   '/env/$env/networks': typeof AppEnvEnvNetworksRoute
@@ -245,6 +252,7 @@ export interface FileRoutesByTo {
   '/users': typeof AppUsersRoute
   '/env/$env/containers': typeof AppEnvEnvContainersRoute
   '/env/$env/events': typeof AppEnvEnvEventsRoute
+  '/env/$env/host-shell': typeof AppEnvEnvHostShellRoute
   '/env/$env/images': typeof AppEnvEnvImagesRoute
   '/env/$env/namespaces': typeof AppEnvEnvNamespacesRoute
   '/env/$env/networks': typeof AppEnvEnvNetworksRoute
@@ -279,6 +287,7 @@ export interface FileRoutesById {
   '/_app/env/$env': typeof AppEnvEnvRouteWithChildren
   '/_app/env/$env/containers': typeof AppEnvEnvContainersRoute
   '/_app/env/$env/events': typeof AppEnvEnvEventsRoute
+  '/_app/env/$env/host-shell': typeof AppEnvEnvHostShellRoute
   '/_app/env/$env/images': typeof AppEnvEnvImagesRoute
   '/_app/env/$env/namespaces': typeof AppEnvEnvNamespacesRoute
   '/_app/env/$env/networks': typeof AppEnvEnvNetworksRoute
@@ -313,6 +322,7 @@ export interface FileRouteTypes {
     | '/env/$env'
     | '/env/$env/containers'
     | '/env/$env/events'
+    | '/env/$env/host-shell'
     | '/env/$env/images'
     | '/env/$env/namespaces'
     | '/env/$env/networks'
@@ -344,6 +354,7 @@ export interface FileRouteTypes {
     | '/users'
     | '/env/$env/containers'
     | '/env/$env/events'
+    | '/env/$env/host-shell'
     | '/env/$env/images'
     | '/env/$env/namespaces'
     | '/env/$env/networks'
@@ -377,6 +388,7 @@ export interface FileRouteTypes {
     | '/_app/env/$env'
     | '/_app/env/$env/containers'
     | '/_app/env/$env/events'
+    | '/_app/env/$env/host-shell'
     | '/_app/env/$env/images'
     | '/_app/env/$env/namespaces'
     | '/_app/env/$env/networks'
@@ -530,6 +542,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppEnvEnvEventsRouteImport
       parentRoute: typeof AppEnvEnvRoute
     }
+    '/_app/env/$env/host-shell': {
+      id: '/_app/env/$env/host-shell'
+      path: '/host-shell'
+      fullPath: '/env/$env/host-shell'
+      preLoaderRoute: typeof AppEnvEnvHostShellRouteImport
+      parentRoute: typeof AppEnvEnvRoute
+    }
     '/_app/env/$env/images': {
       id: '/_app/env/$env/images'
       path: '/images'
@@ -627,6 +646,7 @@ declare module '@tanstack/react-router' {
 interface AppEnvEnvRouteChildren {
   AppEnvEnvContainersRoute: typeof AppEnvEnvContainersRoute
   AppEnvEnvEventsRoute: typeof AppEnvEnvEventsRoute
+  AppEnvEnvHostShellRoute: typeof AppEnvEnvHostShellRoute
   AppEnvEnvImagesRoute: typeof AppEnvEnvImagesRoute
   AppEnvEnvNamespacesRoute: typeof AppEnvEnvNamespacesRoute
   AppEnvEnvNetworksRoute: typeof AppEnvEnvNetworksRoute
@@ -646,6 +666,7 @@ interface AppEnvEnvRouteChildren {
 const AppEnvEnvRouteChildren: AppEnvEnvRouteChildren = {
   AppEnvEnvContainersRoute: AppEnvEnvContainersRoute,
   AppEnvEnvEventsRoute: AppEnvEnvEventsRoute,
+  AppEnvEnvHostShellRoute: AppEnvEnvHostShellRoute,
   AppEnvEnvImagesRoute: AppEnvEnvImagesRoute,
   AppEnvEnvNamespacesRoute: AppEnvEnvNamespacesRoute,
   AppEnvEnvNetworksRoute: AppEnvEnvNetworksRoute,

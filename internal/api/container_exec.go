@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,7 +17,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/pessom/nerdui/internal/api/ws"
-	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/httpjson"
 	"github.com/pessom/nerdui/internal/runtime"
 )
@@ -66,21 +66,23 @@ func (h *Handler) containerExec(w http.ResponseWriter, r *http.Request) {
 			*p.dst = uint16(n)
 		}
 	}
+	id := chi.URLParam(r, "id")
+	logger := h.log().With("user", principalName(r), "environment", EnvFrom(r.Context()).ID, "namespace", ns,
+		"container", id, "cmd", opts.Cmd, "exec_user", opts.User)
+	h.terminalSession(w, r, logger, func(ctx context.Context, stdin io.Reader, out io.Writer, resize <-chan runtime.TermSize) (int, error) {
+		return EnvFrom(r.Context()).Runtime.Containers().Exec(ctx, ns, id, opts, stdin, out, resize)
+	})
+}
+
+// terminalSession runs a terminal over a WebSocket (#15): binary frames carry input and
+// output, text frames resizes; it ends with the exit code and "end". Closing the WebSocket
+// ends run's context.
+func (h *Handler) terminalSession(w http.ResponseWriter, r *http.Request, logger *slog.Logger,
+	run func(ctx context.Context, stdin io.Reader, out io.Writer, resize <-chan runtime.TermSize) (int, error)) {
 	conn, err := ws.Accept(w, r, ws.Options{Bidirectional: true})
 	if err != nil {
 		return
 	}
-	id := chi.URLParam(r, "id")
-	user := ""
-	if p, ok := auth.PrincipalFrom(r.Context()); ok {
-		user = p.User.Username
-	}
-	logger := h.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	logger = logger.With("user", user, "environment", EnvFrom(r.Context()).ID, "namespace", ns,
-		"container", id, "cmd", opts.Cmd, "exec_user", opts.User)
 	logger.Info("terminal opened")
 
 	stdin, stdinW := io.Pipe()
@@ -108,7 +110,7 @@ func (h *Handler) containerExec(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	code, err := EnvFrom(r.Context()).Runtime.Containers().Exec(conn.Context(), ns, id, opts, stdin,
+	code, err := run(conn.Context(), stdin,
 		writerFunc(func(p []byte) (int, error) {
 			if !conn.SendBinaryWait(p) {
 				return 0, errClientGone

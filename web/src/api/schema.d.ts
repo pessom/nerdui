@@ -2990,6 +2990,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environments/{env}/host/shell": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A root shell on the host (WebSocket)
+         * @description Requires `host:exec` (#67, ADR-0065), which only `admin` has by default, and
+         *     `--enable-host-shell` on the host (403 otherwise; `features.hostShell` tells). The
+         *     protocol is the container terminal's: binary frames carry input and output, text
+         *     frames `{"type":"resize","cols","rows"}`; the session ends with `{"exitCode"}` and
+         *     "end". Closing the WebSocket kills the shell and what it started. Opening a session
+         *     is recorded in the audit log. A remote host's shell runs on its agent.
+         */
+        get: operations["hostShell"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/host/metrics": {
         parameters: {
             query?: never;
@@ -4637,6 +4665,8 @@ export interface components {
                 exec: boolean;
                 /** @description True when a Prometheus connection is configured (#176) */
                 metricsHistory: boolean;
+                /** @description True when the host allows a shell on it (--enable-host-shell, #67) */
+                hostShell?: boolean;
             };
             /** @description Host problems the runtime does not report (ADR-0060), local hosts only. apparmor_signals: AppArmor denies signals inside containers (Linux 7 with kernel.apparmor_restrict_unprivileged_unconfined=1); images that switch user with gosu hang at start. Not reported once nerdctl is 2.4.3 or later and its nerdctl-default profile was loaded after that nerdctl was installed. */
             warnings?: "apparmor_signals"[];
@@ -5390,7 +5420,7 @@ export interface components {
          * @description An authorization action (ADR-0009)
          * @enum {string}
          */
-        Permission: "jobs:read" | "containers:read" | "containers:operate" | "containers:write" | "containers:exec" | "images:read" | "images:write" | "volumes:read" | "volumes:write" | "networks:read" | "networks:write" | "stacks:read" | "stacks:write" | "stacks:deploy" | "namespaces:read" | "namespaces:write" | "system:read" | "system:prune" | "registries:read" | "registries:write" | "users:read" | "users:write" | "settings:read" | "settings:write" | "audit:read" | "environments:write";
+        Permission: "jobs:read" | "containers:read" | "containers:operate" | "containers:write" | "containers:exec" | "images:read" | "images:write" | "volumes:read" | "volumes:write" | "networks:read" | "networks:write" | "stacks:read" | "stacks:write" | "stacks:deploy" | "namespaces:read" | "namespaces:write" | "system:read" | "system:prune" | "registries:read" | "registries:write" | "users:read" | "users:write" | "settings:read" | "settings:write" | "audit:read" | "environments:write" | "host:exec";
         GitCommit: {
             hash: string;
             /** @description First line of the commit message */
@@ -10661,6 +10691,32 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    hostShell: {
+        parameters: {
+            query?: {
+                cols?: number;
+                rows?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching to WebSocket */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getHostMetrics: {
