@@ -20,3 +20,12 @@ export function agentState(e: Environment): { label: string; color: string } {
   if (!a.compatible) return { label: "incompatible", color: "orange" };
   return { label: "online", color: "teal" };
 }
+
+/**
+ * The environment shown when none is chosen: the server's own when it has one, otherwise the
+ * first remote one; undefined when there is none (a server without a local environment and
+ * without agents, ADR-0062).
+ */
+export function defaultEnvironment(envs?: { id: string; kind: string }[]): string | undefined {
+  return (envs?.find((e) => e.kind === "local") ?? envs?.[0])?.id;
+}

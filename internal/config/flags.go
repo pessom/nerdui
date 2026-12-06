@@ -46,6 +46,8 @@ func BindServeFlags(fs *pflag.FlagSet, c *Config) {
 	str(&c.LogLevel, "log-level", "log level: debug, info, warn, error")
 	fs.BoolVar(&c.DisableExec, "disable-exec", c.DisableExec,
 		"turn off the web terminal into containers (env "+EnvName("disable-exec")+")")
+	fs.BoolVar(&c.NoLocalEnvironment, "no-local-environment", c.NoLocalEnvironment,
+		"manage remote environments only: no local environment, no containerd needed (env "+EnvName("no-local-environment")+")")
 	fs.StringSliceVar(&c.TrustedProxies, "trusted-proxies", c.TrustedProxies,
 		"comma-separated IPs or CIDRs of reverse proxies whose X-Forwarded-For/-Proto/-Host headers are trusted (env "+
 			EnvName("trusted-proxies")+")")

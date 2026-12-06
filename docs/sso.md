@@ -28,7 +28,7 @@ nerdui's two-factor authentication, also when it is required for every user.
 
 ## Setting it up
 
-1. In nerdui, open **Settings → Single sign-on (OIDC)** and copy the **redirect URI**, e.g.
+1. In nerdui, open **Server settings → Single sign-on (OIDC)** and copy the **redirect URI**, e.g.
    `https://nerdui.example.com/api/v1/auth/oidc/callback` (with `--base-path`, under it).
    Behind a reverse proxy, set `--trusted-proxies` so the URI has the public host and scheme,
    or enter it yourself.

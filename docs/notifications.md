@@ -1,6 +1,6 @@
 # Notifications
 
-Administrators add channels under **Settings → Notifications**. Each channel receives the event
+Administrators add channels under **Server settings → Notifications**. Each channel receives the event
 kinds it subscribes to, from every environment. The same event about the same object is sent at
 most once in 15 minutes. **Send test** delivers a test message with the settings in the form,
 before they are saved. See [ADR-0034](adr/0034-notifications.md).

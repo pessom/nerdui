@@ -25,6 +25,14 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 - Git credentials and trusted SSH hosts of remote hosts: managed on the host's Settings page
   and kept by its agent, which clones the repositories; Git stacks and image builds on the
   host use them. `?environment=` on `/git/credentials` and `/git/known-hosts`.
+- `--no-local-environment` (`NERDUI_NO_LOCAL_ENVIRONMENT`): a server that manages remote hosts
+  only and needs no containerd (ADR-0062).
+
+### Changed
+
+- Settings of nerdui itself (notifications, sign-in security, single sign-on, backups of
+  nerdui's data) moved to a new **Server settings** page; an environment's Settings page keeps
+  the settings of its host.
 
 ## [0.3.0-alpha.4] - 2026-12-05
 

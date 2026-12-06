@@ -181,7 +181,14 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			local.DefaultNamespace = agentState.DefaultNamespace
 		}
 	}
+	// A server can manage remote environments only, without containerd (ADR-0062).
+	noLocal := cfg.NoLocalEnvironment && !agentMode
 	envs := environment.NewRegistry(local)
+	if noLocal {
+		_ = rt.Close()
+		envs = environment.NewRegistry()
+		logger.Info("no local environment: managing remote environments only")
+	}
 	defer func() { _ = envs.Close() }()
 	// Background work (compatibility check, event hubs) does not delay startup; it is
 	// canceled and awaited when serving ends, so nothing outlives runServe.
@@ -189,7 +196,9 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	checkCtx, cancelChecks := context.WithCancel(ctx)
 	defer checks.Wait()
 	defer cancelChecks()
-	checks.Go(func() { logRuntimeCompatibility(checkCtx, logger, rt) })
+	if !noLocal {
+		checks.Go(func() { logRuntimeCompatibility(checkCtx, logger, rt) })
+	}
 	for _, env := range envs.List() {
 		checks.Go(func() { env.Events.Run(checkCtx) })
 		if cfg.EventsRetention > 0 {
@@ -221,15 +230,19 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	checks.Go(func() { healer.Run(checkCtx) })
 	// Host CPU, memory, disk and network, with alert thresholds (#64). The disks watched are
 	// the root filesystem and those of nerdui's, containerd's and nerdctl's data.
-	hostMetrics := &hostmetrics.Sampler{
-		Paths:       []string{"/", cfg.DataDir, "/var/lib/containerd", ncfg.DataRoot},
-		Environment: envs.List()[0].ID,
-		Alerts: func(ctx context.Context) (hostmetrics.Alerts, error) {
-			return hostmetrics.LoadAlerts(ctx, st.Read())
-		},
-		Notify: notifier.Notify, Logger: logger,
+	// Without a local environment, the server's own host is not shown.
+	var hostMetrics *hostmetrics.Sampler
+	if !noLocal {
+		hostMetrics = &hostmetrics.Sampler{
+			Paths:       []string{"/", cfg.DataDir, "/var/lib/containerd", ncfg.DataRoot},
+			Environment: envs.List()[0].ID,
+			Alerts: func(ctx context.Context) (hostmetrics.Alerts, error) {
+				return hostmetrics.LoadAlerts(ctx, st.Read())
+			},
+			Notify: notifier.Notify, Logger: logger,
+		}
+		checks.Go(func() { hostMetrics.Run(checkCtx) })
 	}
-	checks.Go(func() { hostMetrics.Run(checkCtx) })
 
 	// Background jobs (#126) are canceled and awaited when serving ends.
 	jobManager := jobs.NewManager()

@@ -34,7 +34,7 @@ describe("backup", () => {
     });
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
-    renderApp("/env/local/settings");
+    renderApp("/settings");
     const card = await screen.findByRole("region", { name: "Backup" });
     const button = within(card).getByRole("button", { name: "Download backup" });
     fireEvent.change(within(card).getByLabelText("Backup password"), {

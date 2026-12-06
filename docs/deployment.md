@@ -174,7 +174,7 @@ nerdui serves **HTTPS on port 9443** by default ([ADR-0005](adr/0005-authenticat
   `sudo nerdctl exec -it nerdui nerdui admin reset-password admin`.
 - **Two-factor authentication.** Each user can turn on a TOTP authenticator app or add passkeys
   and gets ten one-time backup codes (account menu → Account security). Administrators can
-  require it for every user under Settings → Sign-in security, and reset it (the app, the
+  require it for every user under Server settings → Sign-in security, and reset it (the app, the
   passkeys and the codes) for a user on the Users page. If the only administrator lost both the
   second factor and the backup codes, run `nerdui admin reset-mfa <user>` on the host; it also
   revokes that user's sessions.
@@ -191,7 +191,7 @@ nerdui serves **HTTPS on port 9443** by default ([ADR-0005](adr/0005-authenticat
 
 ## Backup and moving to another server
 
-Settings → Backup downloads nerdui's own data — users, settings, credentials, notification
+Server settings → Backup downloads nerdui's own data — users, settings, credentials, notification
 channels, webhooks, stack variables with their key (`secret.key`), and the files of managed and
 Git stacks — as an archive encrypted with a
 password (at least 12 characters). Containers, images and volumes are not included

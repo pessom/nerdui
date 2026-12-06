@@ -81,6 +81,9 @@ type Config struct {
 	AuditRetention time.Duration
 	// DisableExec turns off the web terminal into containers (#15, ADR-0022).
 	DisableExec bool
+	// NoLocalEnvironment runs the server without the local environment: it manages remote
+	// environments through agents only and needs no containerd (ADR-0062).
+	NoLocalEnvironment bool
 	// TrustedProxies are the addresses (IPs or CIDRs) of reverse proxies whose X-Forwarded-*
 	// headers are honored (#112, ADR-0035).
 	TrustedProxies []string

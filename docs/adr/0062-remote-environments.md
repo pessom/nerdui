@@ -167,6 +167,12 @@ the server (ADR-0019, ADR-0039).
    where it is used, nothing is replicated or kept in sync, and a deploy key generated for a
    host is that host's own. Registry logins already were per environment (`nerdctl login` on
    the host). This replaces the "Secrets the agent needs ... are sent to it" paragraph above.
+   A server without a local containerd is done: `--no-local-environment` registers no local
+   environment and starts no host sampler. Settings of nerdui itself (notifications, sign-in,
+   backups of its data) moved from an environment's Settings page to a **Server settings**
+   page; an environment's page keeps the settings of its host. The start page is the local
+   environment, otherwise the first remote one, otherwise the Environments page. With this,
+   the three phases are implemented.
 
 ## Consequences
 
