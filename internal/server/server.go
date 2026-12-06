@@ -181,6 +181,9 @@ func New(cfg Config) http.Handler {
 			r.Use(forwardedPrincipal)
 			handler.Routes(r, guard)
 			handler.AgentRoutes(r, guard)
+			// Webhook calls the server forwards: the agent checks their tokens.
+			r.Method(http.MethodPost, "/hooks/git/{token}", authz.Public(api.GitWebhook(cfg.GitAuto, cfg.Logger)))
+			r.Method(http.MethodPost, "/hooks/{token}", authz.Public(api.IncomingWebhook(cfg.Webhooks, cfg.Logger)))
 		})
 		if _, err := authz.Inspect(r, APIPrefix); err != nil {
 			panic(err)
@@ -200,8 +203,9 @@ func New(cfg Config) http.Handler {
 		r.Method(http.MethodGet, "/openapi.json", authz.Public(specHandler("application/json", apispec.OpenAPIJSON)))
 		// Git hosts call webhooks without a session: the secret token in the path is the
 		// credential (#38, ADR-0040).
-		r.Method(http.MethodPost, "/hooks/git/{token}", authz.Public(api.GitWebhook(cfg.GitAuto, cfg.Logger)))
-		r.Method(http.MethodPost, "/hooks/{token}", authz.Public(api.IncomingWebhook(cfg.Webhooks, cfg.Logger)))
+		// Calls of tokens issued by agents are forwarded to them (ADR-0062).
+		r.Method(http.MethodPost, "/hooks/git/{token}", authz.Public(handler.ForwardHook(api.GitWebhook(cfg.GitAuto, cfg.Logger))))
+		r.Method(http.MethodPost, "/hooks/{token}", authz.Public(handler.ForwardHook(api.IncomingWebhook(cfg.Webhooks, cfg.Logger))))
 		r.Group(func(r chi.Router) {
 			r.Use(cfg.Auth.RequireSession, auth.CSRF, auth.PasswordChanged, cfg.Auth.MFAEnrolled)
 			handler.Routes(r, guard)

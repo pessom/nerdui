@@ -21,6 +21,8 @@ import (
 // Incoming webhooks (#85, #91, ADR-0041). A webhook lets anyone with its URL run its action,
 // so managing them is an administrator's setting.
 func (h *Handler) webhookRoutes(r chi.Router, g *authz.Guard) {
+	// Webhooks of remote environments live on their agents (ADR-0062).
+	g = g.Wrapped(h.forwardByEnvironment)
 	r.Method(http.MethodGet, "/webhooks", g.Protect(authz.SettingsRead, h.listWebhooks))
 	r.Method(http.MethodPost, "/webhooks", g.Protect(authz.SettingsWrite, h.createWebhook))
 	r.Method(http.MethodPut, "/webhooks/{id}", g.Protect(authz.SettingsWrite, h.updateWebhook))
@@ -54,7 +56,23 @@ func (h *Handler) listWebhooks(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErr(w, r, h.Logger, err)
 		return
 	}
-	httpjson.Write(w, http.StatusOK, map[string]any{"webhooks": list})
+	items := make([]any, 0, len(list))
+	for _, v := range list {
+		items = append(items, v)
+	}
+	remote, unavailable, err := h.remoteLists(r, "/api/v1/webhooks", "webhooks")
+	if err != nil {
+		httpjson.WriteErr(w, r, h.Logger, err)
+		return
+	}
+	for _, v := range remote {
+		items = append(items, v)
+	}
+	resp := map[string]any{"webhooks": items}
+	if len(unavailable) > 0 {
+		resp["unavailable"] = unavailable
+	}
+	httpjson.Write(w, http.StatusOK, resp)
 }
 
 // POST /api/v1/webhooks: the response has the URL path with the token, shown only once.

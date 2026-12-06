@@ -84,7 +84,7 @@ func (s *Service) NewWebhook(ctx context.Context, name string) (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	token := base64.RawURLEncoding.EncodeToString(b)
+	token := s.TokenPrefix + base64.RawURLEncoding.EncodeToString(b)
 	n, err := s.Store.SetGitStackWebhook(ctx, db.SetGitStackWebhookParams{Name: name, WebhookHash: tokenHash(token)})
 	if err != nil {
 		return "", err

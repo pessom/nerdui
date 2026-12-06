@@ -1651,11 +1651,15 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
   /api/v1/webhooks:
+    parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
     get:
       tags: [webhooks]
       operationId: listWebhooks
       summary: Incoming webhooks
-      description: Requires `settings:read`. Tokens are never returned.
+      description: |
+        Requires `settings:read`. Tokens are never returned. Without `environment`, the
+        server's webhooks and those of every online agent (ADR-0062).
       responses:
         "200":
           description: Webhooks
@@ -1668,6 +1672,10 @@ paths:
                   webhooks:
                     type: array
                     items: { $ref: "#/components/schemas/Webhook" }
+                  unavailable:
+                    type: array
+                    description: Remote environments whose webhooks could not be listed.
+                    items: { $ref: "#/components/schemas/UnavailableEnvironment" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
@@ -1703,6 +1711,7 @@ paths:
         "501": { $ref: "#/components/responses/Error" }
   /api/v1/webhooks/{id}:
     parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
       - name: id
         in: path
         required: true
@@ -1743,6 +1752,7 @@ paths:
         "501": { $ref: "#/components/responses/Error" }
   /api/v1/webhooks/{id}/token:
     parameters:
+      - $ref: "#/components/parameters/ItemEnvironment"
       - name: id
         in: path
         required: true
@@ -1778,7 +1788,9 @@ paths:
       summary: Call an incoming webhook
       description: |
         Public: the secret token in the path is the credential (#85, #91, ADR-0041). Runs the
-        webhook's action as a job of the user `webhook <name>`; the body is ignored.
+        webhook's action as a job of the user `webhook <name>`; the body is ignored. Tokens of
+        a remote environment start with its ID and a dot; the server forwards their calls to
+        its agent, and answers 503 while the agent is offline (ADR-0062).
         A redeploy of a stack runs `compose pull` and `compose up`. A redeploy of a container
         pulls its image and recreates it with the same settings: it fails if the container has
         settings that recreating would lose. A restart restarts the stack or container as it

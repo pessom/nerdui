@@ -74,6 +74,9 @@ type Service struct {
 	Stacks       StackFinder // nil: stack webhooks fail
 	Jobs         JobRunner
 	Now          func() time.Time
+	// TokenPrefix starts every new token. An agent sets it to its environment ID and a dot, so
+	// that the server knows where to forward a call (ADR-0062).
+	TokenPrefix string
 }
 
 func (s *Service) now() time.Time {
@@ -166,12 +169,12 @@ func hash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func newToken() (string, error) {
+func (s *Service) newToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
+	return s.TokenPrefix + base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 // List lists the webhooks.
@@ -199,7 +202,7 @@ func (s *Service) Create(ctx context.Context, in Input, user string) (Webhook, s
 	if err := s.validate(&in); err != nil {
 		return Webhook{}, "", err
 	}
-	token, err := newToken()
+	token, err := s.newToken()
 	if err != nil {
 		return Webhook{}, "", err
 	}
@@ -241,7 +244,7 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Webhook, erro
 
 // NewToken replaces the token of a webhook; the previous URL stops working.
 func (s *Service) NewToken(ctx context.Context, id int64) (string, error) {
-	token, err := newToken()
+	token, err := s.newToken()
 	if err != nil {
 		return "", err
 	}

@@ -93,6 +93,11 @@ the server is unreachable:
   agent, each with its environment. A new schedule goes to the environment chosen in it; it
   cannot be moved to another environment later. Agents that are offline are named above the
   list, their schedules are missing until they are back.
+- **Webhooks**: on the host's **Settings** page, like the server's. The webhook URL points
+  to the server, which forwards each call to the host's agent: tokens of a remote host start
+  with its environment ID (`https://server/api/v1/hooks/web-1.…`). While the agent is
+  offline, calls get `503`, so CI systems retry them. The same goes for the webhooks of Git
+  stacks deployed on the host.
 - **Global variables, host alerts and volume backup targets**: on the host's **Settings**
   page. A backup target of a remote host is written by that host, so a local directory is on
   the host and S3 credentials are stored by its agent.
@@ -101,7 +106,7 @@ Through the API, requests about these items name the environment with `?environm
 (or, when creating a schedule, its `environment` field); without it they mean the server's own
 items.
 
-Notifications, sign-in, Git credentials, webhooks and backups of nerdui's own settings stay
+Notifications, sign-in, Git credentials and backups of nerdui's own settings stay
 server-wide.
 
 ## Notifications and the audit log
@@ -120,8 +125,6 @@ them once it is back. They are kept in memory: those queued when the agent resta
 
 ## Current limits
 
-- Webhooks of remote hosts are not available yet: the Settings page of a remote host does not
-  offer them.
 - The default namespace of a remote environment is taken by the agent when it joins.
 
 ## Troubleshooting

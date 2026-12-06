@@ -32,7 +32,7 @@ function SettingsPage() {
   const status = useQuery(envStatusQuery(env));
   const namespace = ns ?? status.data?.defaultNamespace ?? "default";
   // A remote host's own settings are kept by its agent (ADR-0062); the server's settings
-  // (notifications, sign-in, Git credentials, webhooks, backups of nerdui) stay on the server.
+  // (notifications, sign-in, Git credentials, backups of nerdui) stay on the server.
   const remote = status.data?.kind === "agent";
   return (
     <Stack>
@@ -40,12 +40,12 @@ function SettingsPage() {
       {remote && (
         <Alert color="blue" title="Settings of this host">
           <Text size="sm">
-            These settings are kept by the host&apos;s agent. Notifications, sign-in, Git
-            credentials and backups of nerdui are server-wide: see the{" "}
+            These settings, webhooks included, are kept by the host&apos;s agent. Notifications,
+            sign-in, Git credentials and backups of nerdui are server-wide: see the{" "}
             <RouterAnchor to="/env/$env/settings" params={{ env: "local" }} size="sm" inherit>
               settings of the server
             </RouterAnchor>
-            . Webhooks of remote hosts come in a later release.
+            .
           </Text>
         </Alert>
       )}
@@ -56,7 +56,7 @@ function SettingsPage() {
         <HostAlertsSettingsCard env={env} />
         <VariablesSettingsCard env={env} />
         {!remote && <GitCredentialsSettingsCard />}
-        {!remote && <WebhooksSettingsCard env={env} namespace={namespace} />}
+        <WebhooksSettingsCard env={env} namespace={namespace} />
         {!remote && <SecuritySettingsCard />}
         {!remote && <OIDCSettingsCard />}
         {!remote && <BackupSettingsCard />}
