@@ -7,6 +7,15 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.3.0-alpha.6] - 2026-12-06
+
+Sixth pre-release of 0.3. Highlights:
+
+- files inside containers: browse, download and upload from the container page;
+- a root shell on the host for administrators, off unless the host turns it on;
+- metrics for Prometheus, also of remote hosts;
+- scheduled start and stop of containers and stacks.
+
 ### Added
 
 - A shell on the host (#67, ADR-0065): the Host shell page opens a root shell on the host of
@@ -25,9 +34,18 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   container*, *Start* and *Stop stack*, e.g. a test environment only during working hours.
   Stops by a schedule are not reported as crashes.
 
+### Security
+
+- Web build dependency updated: minimatch 11.0.10 (development only, not part of the release).
+
 ### Upgrade notes
 
-- Database migration 24 (new schedule kinds) is applied on start, with a backup.
+- Database migration 24 (new schedule kinds) is applied on start, with a backup
+  (`nerdui.db.bak-v23-…`); an older nerdui does not start on the migrated database.
+- The host shell is off: it appears only on hosts started with `--enable-host-shell`, for
+  users with the new `host:exec` permission (administrators).
+- The Files tab of containers needs `containers:exec`, like the terminal, and is off with
+  `--disable-exec`.
 
 ## [0.3.0-alpha.5] - 2026-12-06
 
@@ -763,7 +781,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.5...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.6...HEAD
+[0.3.0-alpha.6]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.5...v0.3.0-alpha.6
 [0.3.0-alpha.5]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.4...v0.3.0-alpha.5
 [0.3.0-alpha.4]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.3...v0.3.0-alpha.4
 [0.3.0-alpha.3]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.2...v0.3.0-alpha.3
