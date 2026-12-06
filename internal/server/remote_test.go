@@ -85,6 +85,19 @@ func TestRemoteEnvironment(t *testing.T) {
 		t.Fatalf("status = %v", st)
 	}
 
+	// Metrics for Prometheus come from the agent, labeled with its environment (ADR-0063).
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/v1/environments/edge/metrics", nil)
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: admin.Token})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(metrics), `nerdui_images_size_bytes{environment="edge"} 0`) {
+		t.Fatalf("remote metrics = %d %s", resp.StatusCode, metrics)
+	}
+
 	// The server authorizes before forwarding: a viewer cannot create a namespace there.
 	hash, _ := auth.HashPassword(testPassword, auth.Argon2Params{Memory: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32})
 	if _, err := lastStore.Write().CreateUser(ctx, db.CreateUserParams{Username: "viewer", PasswordHash: hash, Role: "viewer", Now: time.Now().Unix()}); err != nil {

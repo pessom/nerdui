@@ -71,3 +71,4 @@ We record significant architectural decisions as ADRs
 | 0060 | [Warnings about the host](0060-host-warnings.md) | Accepted |
 | 0061 | [Building images](0061-image-builds.md) | Accepted |
 | 0062 | [Remote environments: nerdui agents](0062-remote-environments.md) | Accepted |
+| 0063 | [Metrics export for Prometheus](0063-metrics-export.md) | Accepted |

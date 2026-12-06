@@ -9,6 +9,10 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- Metrics for Prometheus (#68, ADR-0063): `/api/v1/environments/<env>/metrics` (host usage and
+  the inventory of every namespace, also of remote hosts) and `/api/v1/metrics` (nerdui's
+  version, jobs and environments), read with an API key. See
+  [Metrics for Prometheus](docs/deployment.md#metrics-for-prometheus).
 - Schedules start and stop containers and stacks (#23): new tasks *Start* and *Stop
   container*, *Start* and *Stop stack*, e.g. a test environment only during working hours.
   Stops by a schedule are not reported as crashes.

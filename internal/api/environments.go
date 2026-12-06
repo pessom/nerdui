@@ -99,6 +99,7 @@ type Handler struct {
 // Routes registers the environment endpoints under the API root.
 func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 	r.Method(http.MethodGet, "/environments", g.Protect(authz.SystemRead, h.list))
+	r.Method(http.MethodGet, "/metrics", g.Protect(authz.SystemRead, h.serverMetrics))
 	h.jobRoutes(r, g)
 	h.notificationRoutes(r, g)
 	h.auditRoutes(r, g)
@@ -120,6 +121,8 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 		// Settings live in nerdui's database and do not need a writable nerdctl.
 		// Host metrics come from /proc, not containerd (#64).
 		r.Method(http.MethodGet, "/host/metrics", g.Protect(authz.SystemRead, h.hostMetrics))
+		// Metrics for Prometheus (#68, ADR-0063); a remote environment's come from its agent.
+		r.Method(http.MethodGet, "/metrics", g.Protect(authz.SystemRead, h.environmentMetrics))
 		r.Method(http.MethodGet, "/settings/prometheus", g.Protect(authz.SettingsRead, h.getPrometheusSettings))
 		r.Method(http.MethodPut, "/settings/prometheus", g.Protect(authz.SettingsWrite, h.putPrometheusSettings))
 		r.Method(http.MethodDelete, "/settings/prometheus", g.Protect(authz.SettingsWrite, h.deletePrometheusSettings))
