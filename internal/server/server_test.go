@@ -540,6 +540,10 @@ func TestRouteAuthorization(t *testing.T) {
 		"DELETE /api/v1/environments/{env}/settings/prometheus":                 "settings:write",
 		"POST /api/v1/environments/{env}/settings/prometheus/test":              "settings:write",
 		"GET /api/v1/environments/{env}/containers/{id}/exec":                   "containers:exec",
+		"GET /api/v1/environments/{env}/containers/{id}/files":                  "containers:exec",
+		"GET /api/v1/environments/{env}/containers/{id}/files/preview":          "containers:exec",
+		"GET /api/v1/environments/{env}/containers/{id}/files/download":         "containers:exec",
+		"POST /api/v1/environments/{env}/containers/{id}/files/upload":          "containers:exec",
 		"POST /api/v1/environments/{env}/containers":                            "containers:write",
 		"POST /api/v1/environments/{env}/containers/command":                    "containers:write",
 	}

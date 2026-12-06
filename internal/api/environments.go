@@ -177,6 +177,7 @@ func (h *Handler) runtimeRoutes(r chi.Router, g *authz.Guard) {
 	r.Method(http.MethodGet, "/containers/{id}/stats/stream", g.Protect(authz.ContainersRead, h.containerStatsStream))
 	r.Method(http.MethodGet, "/containers/{id}/stats/history", g.Protect(authz.ContainersRead, h.containerStatsHistory))
 	r.Method(http.MethodGet, "/containers/{id}/exec", g.Protect(authz.ContainersExec, h.containerExec))
+	h.containerFileRoutes(r, g)
 	h.containerActionRoutes(r, g)
 	r.Method(http.MethodGet, "/images", g.Protect(authz.ImagesRead, h.listImages))
 	r.Method(http.MethodGet, "/images/history", g.Protect(authz.ImagesRead, h.imageHistory))

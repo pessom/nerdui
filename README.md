@@ -77,7 +77,7 @@ Every flag has an environment variable `NERDUI_<FLAG>`; command-line flags take 
 | `--tls` | `NERDUI_TLS` | `true` | Serve HTTPS; `--tls=false` only behind a TLS-terminating reverse proxy |
 | `--tls-cert` / `--tls-key` | `NERDUI_TLS_CERT` / `NERDUI_TLS_KEY` | self-signed in `<data-dir>/tls` | Your own PEM certificate and key (reloaded when the files change) |
 | `--events-retention` | `NERDUI_EVENTS_RETENTION` | `168h` | How long the event history is kept; `0` disables it |
-| `--disable-exec` | `NERDUI_DISABLE_EXEC` | `false` | Turn off the web terminal into containers |
+| `--disable-exec` | `NERDUI_DISABLE_EXEC` | `false` | Turn off the web terminal into containers and their Files tab |
 | `--no-local-environment` | `NERDUI_NO_LOCAL_ENVIRONMENT` | `false` | Manage remote environments only, without containerd on the server ([remote environments](docs/remote-environments.md)) |
 | `--log-level` | `NERDUI_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 

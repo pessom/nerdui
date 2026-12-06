@@ -26,6 +26,7 @@ import { useContainerActions } from "../../../../features/containers/actions";
 import { RowActions } from "../../../../features/containers/ContainerActions";
 import { ContainerOverview } from "../../../../features/containers/ContainerOverview";
 import { displayName, stateColor, statusText } from "../../../../features/containers/format";
+import { FilesPanel } from "../../../../features/containers/FilesPanel";
 import { inspectJSON } from "../../../../features/containers/inspect";
 import { ExecPanel } from "../../../../features/containers/ExecPanel";
 import { LogsPanel } from "../../../../features/containers/LogsPanel";
@@ -39,8 +40,16 @@ const JsonViewer = lazy(() => import("../../../../features/containers/JsonViewer
 
 const envRoute = getRouteApi("/_app/env/$env");
 
-type Tab = "overview" | "logs" | "stats" | "processes" | "terminal" | "inspect";
-const tabs: readonly Tab[] = ["overview", "logs", "stats", "processes", "terminal", "inspect"];
+type Tab = "overview" | "logs" | "stats" | "processes" | "files" | "terminal" | "inspect";
+const tabs: readonly Tab[] = [
+  "overview",
+  "logs",
+  "stats",
+  "processes",
+  "files",
+  "terminal",
+  "inspect",
+];
 const isTab = (v: unknown): v is Tab => tabs.includes(v as Tab);
 
 /** Container page: overview and inspect JSON (#13), logs (#14), stats (#16). */
@@ -73,8 +82,11 @@ function ContainerPage() {
   const gone = inspect.error instanceof ApiError && inspect.error.status === 404;
   const name = summary ? displayName(summary) : inspect.data?.Name || id.slice(0, 12);
   const can = useCan();
-  // Without containers:exec there is no Terminal tab (ADR-0058, #102).
-  const tab = requested === "terminal" && !can("containers:exec") ? "overview" : requested;
+  // Without containers:exec there are no Terminal and Files tabs (ADR-0058, #102, ADR-0064).
+  const tab =
+    (requested === "terminal" || requested === "files") && !can("containers:exec")
+      ? "overview"
+      : requested;
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft | null>(null);
   const [saving, setSaving] = useState(false);
   // A container's settings as a one-service template; secrets become variables (ADR-0059).
@@ -184,6 +196,7 @@ function ContainerPage() {
             <Tabs.Tab value="logs">Logs</Tabs.Tab>
             <Tabs.Tab value="stats">Stats</Tabs.Tab>
             <Tabs.Tab value="processes">Processes</Tabs.Tab>
+            {can("containers:exec") && <Tabs.Tab value="files">Files</Tabs.Tab>}
             {can("containers:exec") && <Tabs.Tab value="terminal">Terminal</Tabs.Tab>}
             <Tabs.Tab value="inspect">Inspect</Tabs.Tab>
           </Tabs.List>
@@ -220,6 +233,19 @@ function ContainerPage() {
                 summary ? summary.state === "running" : inspect.data.State?.Status === "running"
               }
             />
+          </Tabs.Panel>
+          <Tabs.Panel value="files">
+            {tab === "files" && (
+              <FilesPanel
+                env={env}
+                id={inspect.data.Id}
+                namespace={namespace}
+                running={
+                  summary ? summary.state === "running" : inspect.data.State?.Status === "running"
+                }
+                enabled={status.data?.features.exec ?? true}
+              />
+            )}
           </Tabs.Panel>
           <Tabs.Panel value="terminal">
             <ExecPanel

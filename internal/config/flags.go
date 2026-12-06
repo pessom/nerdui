@@ -45,7 +45,7 @@ func BindServeFlags(fs *pflag.FlagSet, c *Config) {
 	str(&c.TLSACMEHTTP, "tls-acme-http", `address for ACME HTTP-01 challenges and redirects to HTTPS, e.g. ":80" (default: TLS-ALPN-01 on port 443 only)`)
 	str(&c.LogLevel, "log-level", "log level: debug, info, warn, error")
 	fs.BoolVar(&c.DisableExec, "disable-exec", c.DisableExec,
-		"turn off the web terminal into containers (env "+EnvName("disable-exec")+")")
+		"turn off the web terminal into containers and their files (env "+EnvName("disable-exec")+")")
 	fs.BoolVar(&c.NoLocalEnvironment, "no-local-environment", c.NoLocalEnvironment,
 		"manage remote environments only: no local environment, no containerd needed (env "+EnvName("no-local-environment")+")")
 	fs.StringSliceVar(&c.TrustedProxies, "trusted-proxies", c.TrustedProxies,

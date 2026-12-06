@@ -9,6 +9,10 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- Files inside containers (#21, ADR-0064): a Files tab on the container page browses a running
+  container's files with its volumes, previews and downloads them (folders as `.tar.gz`) and
+  uploads files into it. Paths resolve as inside the container and never reach the host. Needs
+  the terminal's permission (`containers:exec`); `--disable-exec` turns it off too.
 - Metrics for Prometheus (#68, ADR-0063): `/api/v1/environments/<env>/metrics` (host usage and
   the inventory of every namespace, also of remote hosts) and `/api/v1/metrics` (nerdui's
   version, jobs and environments), read with an API key. See
