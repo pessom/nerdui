@@ -353,3 +353,34 @@ func lastStoreFor(ctx context.Context, t *testing.T) *db.Queries {
 	t.Cleanup(func() { _ = st.Close() })
 	return st.Write()
 }
+
+// TestServerWithoutLocal: a server that only manages agents lists their environments and
+// answers for the missing local one (ADR-0062, --no-local-environment).
+func TestServerWithoutLocal(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hub := &agent.Hub{Version: "0.4.0"}
+	srv := newTestServer(t, Config{Agents: hub, Environments: environment.NewRegistry()})
+	_, admin, err := lastAuth.Login(ctx, "admin", testPassword, auth.Client{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(method, path string, body any) (int, map[string]any) {
+		t.Helper()
+		return apiCall(ctx, t, srv.URL, admin, method, path, body)
+	}
+	if _, list := call(http.MethodGet, "/api/v1/environments", nil); len(list["environments"].([]any)) != 0 {
+		t.Fatalf("environments = %v", list)
+	}
+	if code, _ := call(http.MethodGet, "/api/v1/version", nil); code != http.StatusOK {
+		t.Fatalf("version = %d", code)
+	}
+	if code, _ := call(http.MethodGet, "/api/v1/environments/local/containers", nil); code != http.StatusNotFound {
+		t.Fatalf("local = %d", code)
+	}
+	_, created := call(http.MethodPost, "/api/v1/environments", map[string]string{"id": "edge", "name": "Edge host"})
+	startAgent(ctx, t, srv.URL, created["enrolment"].(map[string]any)["token"].(string), hub, nil)
+	if code, ns := call(http.MethodGet, "/api/v1/environments/edge/namespaces", nil); code != http.StatusOK || ns["default"] != "default" {
+		t.Fatalf("namespaces through the agent = %d %v", code, ns)
+	}
+}

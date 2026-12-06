@@ -29,7 +29,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { api, unwrap, unwrapEmpty } from "../../api/client";
-import { stacksQuery } from "../../api/queries";
+import { environmentsQuery, stacksQuery } from "../../api/queries";
 import { RouterAnchor } from "../../components/RouterAnchor";
 import { Time } from "../../components/Time";
 import { useJobsPanel } from "../../features/jobs/JobsContext";
@@ -64,6 +64,9 @@ function SchedulesPage() {
     refetchInterval: 15_000,
   });
   const [editing, setEditing] = useState<Schedule | "new">();
+  // Git polling is shown for the server's own stacks; a server may have none (ADR-0062).
+  const envs = useQuery(environmentsQuery);
+  const hasLocal = !!envs.data?.some((e) => e.kind === "local");
   const [history, setHistory] = useState<Schedule>();
   const run = useMutation({
     mutationFn: (s: Schedule) =>
@@ -232,7 +235,7 @@ function SchedulesPage() {
           </Table>
         </Table.ScrollContainer>
       )}
-      <GitPolling />
+      {hasLocal && <GitPolling />}
       {editing && (
         <ScheduleForm
           key={editing === "new" ? "new" : scheduleKey(editing)}

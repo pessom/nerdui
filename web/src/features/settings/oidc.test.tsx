@@ -51,7 +51,7 @@ describe("single sign-on", () => {
         return json(200, stored);
       },
     });
-    renderApp("/env/local/settings");
+    renderApp("/settings");
     const card = await screen.findByRole("region", { name: "Single sign-on" });
     expect(
       await within(card).findByText("https://nerdui.example.com/api/v1/auth/oidc/callback"),
@@ -97,7 +97,7 @@ describe("single sign-on", () => {
         "GET /api/v1/settings/oidc": () => json(200, stored),
         "PUT /api/v1/settings/oidc": (c) => json(200, { ...stored, ...(c.body as object) }),
       });
-      renderApp("/env/local/settings");
+      renderApp("/settings");
       const card = await screen.findByRole("region", { name: "Single sign-on" });
       await within(card).findByText("https://nerdui.example.com/api/v1/auth/oidc/callback");
       return { card, calls };

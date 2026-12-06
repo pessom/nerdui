@@ -166,4 +166,30 @@ describe("environments", () => {
         expect(calls.find((c) => c.path === p)?.query.get("environment")).toBe("edge");
     });
   });
+
+  it("starts at an agent's environment on a server without a local one", async () => {
+    const online = { ...edge, agent: { ...edge.agent, online: true, compatible: true } };
+    fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: [online] }),
+      "GET /api/v1/environments/edge": () => json(200, { ...envStatus, ...online }),
+    });
+    const { router } = renderApp("/");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/env/edge"));
+    expect(await screen.findByRole("link", { name: "Server settings" })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+  });
+
+  it("starts at the Environments page when there is no environment yet", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: [] }),
+    });
+    renderApp("/");
+    expect(await screen.findByRole("button", { name: "Add environment" })).toBeInTheDocument();
+    // Pages of an environment are not offered.
+    expect(screen.queryByRole("link", { name: "Containers" })).not.toBeInTheDocument();
+  });
 });

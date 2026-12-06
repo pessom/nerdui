@@ -109,7 +109,17 @@ Through the API, requests about these items name the environment with `?environm
 (or, when creating a schedule, its `environment` field); without it they mean the server's own
 items.
 
-Notifications, sign-in and backups of nerdui's own settings stay server-wide.
+Notifications, sign-in and backups of nerdui's own data stay server-wide, on the **Server
+settings** page.
+
+## A server for agents only
+
+A server can manage remote hosts only, without containerd on its own host: start it with
+`--no-local-environment` (`NERDUI_NO_LOCAL_ENVIRONMENT=true` in `/etc/default/nerdui`). It
+has no `local` environment and no host metrics of its own; nerdui opens the first remote
+environment, or the Environments page while none is added. Everything else (users, roles,
+notifications, the audit log, schedules of the agents) works as on any server. nerdctl and
+containerd are then not needed on that host.
 
 ## Notifications and the audit log
 

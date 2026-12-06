@@ -21,6 +21,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, unwrap } from "../../api/client";
 import { environmentsQuery } from "../../api/queries";
+import { defaultEnvironment } from "../environments/agent";
 import { backupTargetsQuery } from "../volumes/backups";
 import {
   describeCron,
@@ -81,6 +82,12 @@ export function ScheduleForm({
   const queryClient = useQueryClient();
   const envs = useQuery(environmentsQuery);
   const [form, setForm] = useState<ScheduleInput>(() => initial(schedule));
+  // A new schedule starts in the default environment once they are known: a server may have
+  // no local one (ADR-0062).
+  const fallback = defaultEnvironment(envs.data);
+  if (!schedule && fallback && !envs.data?.some((e) => e.id === form.environment)) {
+    setForm((f) => ({ ...f, environment: fallback }));
+  }
   const targets = useQuery({
     ...backupTargetsQuery(form.environment || "local"),
     enabled: opened && form.kind === "volume.backup",

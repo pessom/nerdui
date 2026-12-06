@@ -7,11 +7,7 @@ import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { envStatusQuery } from "../../../../api/queries";
 import { WebhooksSettingsCard } from "../../../../features/settings/WebhooksSettingsCard";
 import { GitCredentialsSettingsCard } from "../../../../features/settings/GitCredentialsSettingsCard";
-import { NotificationsSettingsCard } from "../../../../features/settings/NotificationsSettingsCard";
 import { ImageUpdatesSettingsCard } from "../../../../features/settings/ImageUpdatesSettingsCard";
-import { SecuritySettingsCard } from "../../../../features/settings/SecuritySettingsCard";
-import { OIDCSettingsCard } from "../../../../features/settings/OIDCSettingsCard";
-import { BackupSettingsCard } from "../../../../features/settings/BackupSettingsCard";
 import { VariablesSettingsCard } from "../../../../features/settings/VariablesSettingsCard";
 import { BackupTargetsSettingsCard } from "../../../../features/settings/BackupTargetsSettingsCard";
 import { PrometheusSettingsCard } from "../../../../features/settings/PrometheusSettingsCard";
@@ -42,8 +38,8 @@ function SettingsPage() {
           <Text size="sm">
             These settings, webhooks and Git credentials included, are kept by the host&apos;s
             agent. Notifications, sign-in and backups of nerdui are server-wide: see the{" "}
-            <RouterAnchor to="/env/$env/settings" params={{ env: "local" }} size="sm" inherit>
-              settings of the server
+            <RouterAnchor to="/settings" size="sm" inherit>
+              server settings
             </RouterAnchor>
             .
           </Text>
@@ -52,14 +48,10 @@ function SettingsPage() {
       <ReadOnlyUnless action="settings:write">
         <PrometheusSettingsCard env={env} />
         <ImageUpdatesSettingsCard env={env} namespace={namespace} />
-        {!remote && <NotificationsSettingsCard />}
         <HostAlertsSettingsCard env={env} />
         <VariablesSettingsCard env={env} />
         <GitCredentialsSettingsCard env={env} />
         <WebhooksSettingsCard env={env} namespace={namespace} />
-        {!remote && <SecuritySettingsCard />}
-        {!remote && <OIDCSettingsCard />}
-        {!remote && <BackupSettingsCard />}
         <BackupTargetsSettingsCard env={env} />
       </ReadOnlyUnless>
     </Stack>

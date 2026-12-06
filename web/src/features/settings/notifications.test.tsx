@@ -45,7 +45,7 @@ describe("notification channels", () => {
         return new Response(null, { status: 204 });
       },
     });
-    renderApp("/env/local/settings");
+    renderApp("/settings");
 
     const card = await screen.findByRole("region", { name: "Notifications" });
     expect(await within(card).findByText("No channels yet.")).toBeInTheDocument();
