@@ -46,6 +46,8 @@ type Handler struct {
 	EventHistory EventHistory
 	// ExecDisabled turns off the web terminal (--disable-exec, #15).
 	ExecDisabled bool
+	// HostShell turns on the shell on the host (--enable-host-shell, #67, ADR-0065).
+	HostShell bool
 	// HostPaths are where the local host's settings are read for warnings (ADR-0060); empty
 	// means /proc and /sys.
 	HostPaths hostcheck.Paths
@@ -121,6 +123,8 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 		// Settings live in nerdui's database and do not need a writable nerdctl.
 		// Host metrics come from /proc, not containerd (#64).
 		r.Method(http.MethodGet, "/host/metrics", g.Protect(authz.SystemRead, h.hostMetrics))
+		// A root shell on the host (#67, ADR-0065); a remote host's runs on its agent.
+		r.Method(http.MethodGet, "/host/shell", g.Protect(authz.HostExec, h.hostShell))
 		// Metrics for Prometheus (#68, ADR-0063); a remote environment's come from its agent.
 		r.Method(http.MethodGet, "/metrics", g.Protect(authz.SystemRead, h.environmentMetrics))
 		r.Method(http.MethodGet, "/settings/prometheus", g.Protect(authz.SettingsRead, h.getPrometheusSettings))
@@ -245,6 +249,8 @@ type Features struct {
 	Exec bool `json:"exec"`
 	// MetricsHistory is true when a Prometheus connection is configured (#176).
 	MetricsHistory bool `json:"metricsHistory"`
+	// HostShell is true when this host allows a shell on it (--enable-host-shell, #67).
+	HostShell bool `json:"hostShell"`
 }
 
 // Environment statuses.
@@ -285,7 +291,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), statusTimeout)
 	defer cancel()
 	resp := EnvironmentStatus{Environment: toAPI(e), Status: StatusConnected, Features: Features{
-		Exec: !h.ExecDisabled, MetricsHistory: h.metricsHistoryConfigured(ctx, e.ID),
+		Exec: !h.ExecDisabled, MetricsHistory: h.metricsHistoryConfigured(ctx, e.ID), HostShell: h.HostShell,
 	}}
 	v, err := e.Runtime.System().Versions(ctx)
 	if err != nil {

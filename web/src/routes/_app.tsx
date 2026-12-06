@@ -12,6 +12,7 @@ import {
   IconNetwork,
   IconPlug,
   IconSettings,
+  IconTerminal2,
   IconStack2,
   IconTemplate,
   IconBox,
@@ -225,6 +226,15 @@ function AppLayout() {
                       search={(prev: { ns?: string }) => ({ ns: prev.ns })}
                       label="Namespaces"
                       leftSection={<IconFolders size={18} stroke={1.5} />}
+                      onClick={close}
+                    />
+                  )}
+                  {can("host:exec") && (
+                    <RouterNavLink
+                      to="/env/$env/host-shell"
+                      params={{ env }}
+                      label="Host shell"
+                      leftSection={<IconTerminal2 size={18} stroke={1.5} />}
                       onClick={close}
                     />
                   )}

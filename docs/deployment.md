@@ -167,6 +167,10 @@ nerdui serves **HTTPS on port 9443** by default ([ADR-0005](adr/0005-authenticat
   in running containers (Terminal tab) and browse, download and upload their files (Files tab,
   ADR-0064); sessions and uploads are logged. Start nerdui with `--disable-exec`
   (`NERDUI_DISABLE_EXEC=true`) to turn both off.
+- **Host shell.** Off by default. With `--enable-host-shell` (`NERDUI_ENABLE_HOST_SHELL=true`),
+  users with the `host:exec` permission (administrators) open a root shell on the host from the
+  **Host shell** page (ADR-0065). Opening a session is logged, what is typed is not. On a
+  remote host, set it in the agent's `/etc/default/nerdui`.
 - **Users.** Administrators add users, set temporary passwords, disable and delete accounts on
   the Users page (ADR-0016). A temporary password must be changed at the next sign-in. Every
   user is an administrator until roles are available.

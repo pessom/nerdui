@@ -9,6 +9,10 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- A shell on the host (#67, ADR-0065): the Host shell page opens a root shell on the host of
+  an environment. Off by default; turn it on per host with `--enable-host-shell`. Needs the new
+  `host:exec` permission, which only administrators have; sessions are recorded in the audit
+  log.
 - Files inside containers (#21, ADR-0064): a Files tab on the container page browses a running
   container's files with its volumes, previews and downloads them (folders as `.tar.gz`) and
   uploads files into it. Paths resolve as inside the container and never reach the host. Needs

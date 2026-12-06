@@ -22,6 +22,8 @@ const permissionAreas: { area: string; permissions: Permission[] }[] = [
     permissions: ["settings:read", "settings:write", "audit:read", "environments:write"],
   },
   { area: "Users", permissions: ["users:read", "users:write"] },
+  // A root shell on a host (#67): only where the host allows it.
+  { area: "Hosts", permissions: ["host:exec"] },
 ];
 
 /** Checkboxes of permissions by area; disabled ones (e.g. beyond the caller's) cannot be ticked. */

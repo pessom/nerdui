@@ -57,10 +57,17 @@ type Auditor interface {
 	Audit(r *http.Request, rec AuditRecord)
 }
 
+// terminalSession reports whether a request opens a terminal: a WebSocket upgrade with the
+// permission of a container's or the host's shell. Other requests with these permissions (the
+// files of a container, ADR-0064) are audited like any request.
+func terminalSession(r *http.Request, a Action) bool {
+	return (a == ContainersExec || a == HostExec) && strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
+}
+
 // audited reports whether a request changes state: an unsafe method on a non-read action (or
 // on the caller's own session, e.g. logout, password, API keys), or a terminal session.
 func audited(r *http.Request, a Action) bool {
-	if a == ContainersExec {
+	if terminalSession(r, a) {
 		return true
 	}
 	switch r.Method {
@@ -168,7 +175,7 @@ func (p *Protected) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.next.ServeHTTP(w, r)
 		return
 	}
-	if p.Action == ContainersExec {
+	if terminalSession(r, p.Action) {
 		// A terminal session lasts long: record that it was opened, before it runs.
 		p.guard.Auditor.Audit(r, AuditRecord{
 			Subject: s, Action: p.Action, Resource: res, Route: routePattern(r), Status: http.StatusSwitchingProtocols,

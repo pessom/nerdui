@@ -348,7 +348,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			HostMetrics:   hostMetrics,
 			Auth:          authSvc, Environments: envs, UI: ui, Jobs: jobManager, TrustedProxies: trusted,
 			ACME:         acmeCerts,
-			EventHistory: eventHistory, DisableExec: cfg.DisableExec, Settings: st.Write(),
+			EventHistory: eventHistory, DisableExec: cfg.DisableExec, HostShell: cfg.EnableHostShell, Settings: st.Write(),
 			Stacks:        stackService,
 			GitStacks:     gitStacks,
 			BuildDir:      filepath.Join(cfg.DataDir, "builds"),

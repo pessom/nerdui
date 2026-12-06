@@ -73,3 +73,4 @@ We record significant architectural decisions as ADRs
 | 0062 | [Remote environments: nerdui agents](0062-remote-environments.md) | Accepted |
 | 0063 | [Metrics export for Prometheus](0063-metrics-export.md) | Accepted |
 | 0064 | [Files inside containers](0064-container-files.md) | Accepted |
+| 0065 | [A shell on the host](0065-host-shell.md) | Accepted |

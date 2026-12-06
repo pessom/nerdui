@@ -81,6 +81,9 @@ type Config struct {
 	AuditRetention time.Duration
 	// DisableExec turns off the web terminal into containers (#15, ADR-0022).
 	DisableExec bool
+	// EnableHostShell lets users with host:exec open a root shell on this host (#67,
+	// ADR-0065). Off by default.
+	EnableHostShell bool
 	// NoLocalEnvironment runs the server without the local environment: it manages remote
 	// environments through agents only and needs no containerd (ADR-0062).
 	NoLocalEnvironment bool
