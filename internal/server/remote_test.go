@@ -19,11 +19,13 @@ import (
 	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/environment"
+	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/scheduler"
 	"github.com/pessom/nerdui/internal/secretbox"
 	"github.com/pessom/nerdui/internal/store"
 	"github.com/pessom/nerdui/internal/store/db"
 	"github.com/pessom/nerdui/internal/variables"
+	"github.com/pessom/nerdui/internal/webhooks"
 )
 
 // TestRemoteEnvironment adds an environment, enrols a nerdui agent for it and uses it through
@@ -254,4 +256,85 @@ func TestRemoteItems(t *testing.T) {
 	if len(un) != 1 || un[0].(map[string]any)["environment"] != "edge" {
 		t.Fatalf("offline agent = %v", list)
 	}
+}
+
+// TestRemoteWebhooks: an agent's webhook tokens start with its environment ID, and the server
+// forwards their calls to it (ADR-0062).
+func TestRemoteWebhooks(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hub := &agent.Hub{Version: "0.4.0"}
+	envs := withRuntime(fakeRuntime{}).Environments
+	srv := newTestServer(t, Config{Agents: hub, Environments: envs, Webhooks: &webhooks.Service{Store: lastStoreFor(ctx, t), Environments: envs}})
+	_, admin, err := lastAuth.Login(ctx, "admin", testPassword, auth.Client{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(method, path string, body any) (int, map[string]any) {
+		t.Helper()
+		return apiCall(ctx, t, srv.URL, admin, method, path, body)
+	}
+	_, created := call(http.MethodPost, "/api/v1/environments", map[string]string{"id": "edge", "name": "Edge host"})
+	token := created["enrolment"].(map[string]any)["token"].(string)
+	startAgent(ctx, t, srv.URL, token, hub, func(cfg *Config) {
+		cfg.Webhooks = &webhooks.Service{Store: lastStoreFor(ctx, t), Environments: cfg.Environments,
+			Jobs: jobs.NewManager(), TokenPrefix: "edge."}
+	})
+
+	// The agent has no stacks: its answer and the error it records show it got the call.
+	hook := map[string]any{"name": "web", "environment": "edge", "namespace": "default",
+		"targetKind": "stack", "target": "shop", "action": "redeploy", "enabled": true}
+	code, out := call(http.MethodPost, "/api/v1/webhooks", hook)
+	if code != http.StatusCreated {
+		t.Fatalf("create = %d %v", code, out)
+	}
+	path := out["path"].(string)
+	if !strings.HasPrefix(path, "/api/v1/hooks/edge.") {
+		t.Fatalf("path = %q", path)
+	}
+	_, list := call(http.MethodGet, "/api/v1/webhooks", nil)
+	_, local := call(http.MethodGet, "/api/v1/webhooks?environment=local", nil)
+	if len(list["webhooks"].([]any)) != 1 || len(local["webhooks"].([]any)) != 0 {
+		t.Fatalf("webhooks: all %v, local %v", list, local)
+	}
+
+	// The call is public: no session. The agent runs it.
+	post := func(p string) int {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+p, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := post(path); code != http.StatusNotImplemented {
+		t.Fatalf("call = %d", code)
+	}
+	_, remote := call(http.MethodGet, "/api/v1/webhooks?environment=edge", nil)
+	if w := remote["webhooks"].([]any)[0].(map[string]any); !strings.Contains(fmt.Sprint(w["lastError"]), "stacks are not available") {
+		t.Fatalf("remote webhook after the call = %v", w)
+	}
+	if code := post("/api/v1/hooks/mars.x"); code != http.StatusNotFound {
+		t.Fatalf("unknown environment = %d", code)
+	}
+	if code := post(path + "x"); code != http.StatusNotFound {
+		t.Fatalf("wrong token = %d", code)
+	}
+	hub.Disconnect("edge")
+	if code := post(path); code != http.StatusServiceUnavailable {
+		t.Fatalf("offline = %d", code)
+	}
+}
+
+// lastStoreFor opens a database of its own for a service.
+func lastStoreFor(ctx context.Context, t *testing.T) *db.Queries {
+	t.Helper()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return st.Write()
 }

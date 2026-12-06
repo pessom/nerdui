@@ -259,6 +259,11 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	}
 	checks.Go(func() { gitAuto.Run(checkCtx) })
 	incoming := &webhooks.Service{Store: st.Write(), Environments: envs, Stacks: stackService, Jobs: jobManager}
+	if agentMode {
+		// The server routes webhook calls to the agent by the prefix of the token (ADR-0062).
+		incoming.TokenPrefix = local.ID + "."
+		gitStacks.TokenPrefix = local.ID + "."
+	}
 	// Image update checks (#53) on each environment's schedule, each followed by the automatic
 	// updates of opted-in containers and stacks (#54).
 	autoUpdates := &updates.Updater{

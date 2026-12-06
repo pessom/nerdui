@@ -155,7 +155,12 @@ the server (ADR-0019, ADR-0039).
    Persisting the outbox across agent restarts is left for later.
 3. Secrets for agents (Git, registries, backup targets), incoming webhooks of remote
    environments forwarded from the server's `/hooks/...`, the server without a local
-   containerd.
+   containerd. Webhooks are done: an agent's tokens (incoming webhooks and Git stack
+   webhooks) start with its environment ID and a dot, which base64url tokens and environment
+   IDs cannot contain. The server forwards a call whose prefix names a remote environment to
+   its agent without checking the token, which only the agent knows by its hash; it answers
+   404 for an unknown environment and 503 while the agent is offline. Webhook management
+   follows the other per-environment items (`?environment=`, merged list).
 
 ## Consequences
 

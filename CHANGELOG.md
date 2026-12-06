@@ -19,6 +19,9 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   sends them to its notification channels, and the results of jobs started through the server,
   which complete their audit log entries. Reports wait in the agent while the server is
   unreachable.
+- Webhooks of remote hosts (ADR-0062, phase 3): managed on the host's Settings page; their URL
+  points to the server, which forwards each call to the host's agent by the token's prefix (the
+  environment ID). Git stack webhooks on remote hosts work the same way.
 
 ## [0.3.0-alpha.4] - 2026-12-05
 

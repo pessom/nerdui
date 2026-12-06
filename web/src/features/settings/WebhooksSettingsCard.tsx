@@ -35,7 +35,7 @@ import { absoluteURL } from "../../lib/base";
 type Webhook = components["schemas"]["Webhook"];
 type Input = components["schemas"]["WebhookInput"];
 
-const webhooksKey = ["webhooks"] as const;
+const webhooksKey = (env: string) => ["webhooks", env] as const;
 
 const actionLabels: Record<Input["action"], string> = {
   redeploy: "Pull images and redeploy",
@@ -50,13 +50,15 @@ export function WebhooksSettingsCard({ env, namespace }: { env: string; namespac
   const [removing, setRemoving] = useState<Webhook | null>(null);
   const [shown, setShown] = useState<{ name: string; url: string } | null>(null);
   const list = useQuery({
-    queryKey: webhooksKey,
-    queryFn: () => unwrap(api.GET("/api/v1/webhooks")),
+    queryKey: webhooksKey(env),
+    // The webhooks of this environment; a remote one's live on its agent (ADR-0062).
+    queryFn: () => unwrap(api.GET("/api/v1/webhooks", { params: { query: { environment: env } } })),
   });
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: webhooksKey });
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: webhooksKey(env) });
+  const query = { environment: env };
   const remove = useMutation({
     mutationFn: (id: number) =>
-      unwrapEmpty(api.DELETE("/api/v1/webhooks/{id}", { params: { path: { id } } })),
+      unwrapEmpty(api.DELETE("/api/v1/webhooks/{id}", { params: { path: { id }, query } })),
     onSuccess: () => {
       setRemoving(null);
       refresh();
@@ -66,7 +68,7 @@ export function WebhooksSettingsCard({ env, namespace }: { env: string; namespac
   });
   const newToken = useMutation({
     mutationFn: (w: Webhook) =>
-      unwrap(api.POST("/api/v1/webhooks/{id}/token", { params: { path: { id: w.id } } })),
+      unwrap(api.POST("/api/v1/webhooks/{id}/token", { params: { path: { id: w.id }, query } })),
     onSuccess: ({ path }, w) => setShown({ name: w.name, url: absoluteURL(path) }),
     onError: (e) =>
       notifications.show({ color: "red", title: "Cannot replace the URL", message: e.message }),
@@ -305,14 +307,22 @@ function WebhookDialog({
       const body = { ...input, name: input.name.trim() };
       if (webhook) {
         await unwrap(
-          api.PUT("/api/v1/webhooks/{id}", { params: { path: { id: webhook.id } }, body }),
+          api.PUT("/api/v1/webhooks/{id}", {
+            params: { path: { id: webhook.id }, query: { environment: webhook.environment } },
+            body,
+          }),
         );
         return null;
       }
-      return unwrap(api.POST("/api/v1/webhooks", { body }));
+      return unwrap(
+        api.POST("/api/v1/webhooks", {
+          params: { query: { environment: body.environment } },
+          body,
+        }),
+      );
     },
     onSuccess: (created) => {
-      void queryClient.invalidateQueries({ queryKey: webhooksKey });
+      void queryClient.invalidateQueries({ queryKey: webhooksKey(env) });
       onClose();
       if (created) onCreated(created.webhook.name, absoluteURL(created.path));
     },

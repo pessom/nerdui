@@ -1374,14 +1374,22 @@ export interface paths {
     };
     "/api/v1/webhooks": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         /**
          * Incoming webhooks
-         * @description Requires `settings:read`. Tokens are never returned.
+         * @description Requires `settings:read`. Tokens are never returned. Without `environment`, the
+         *     server's webhooks and those of every online agent (ADR-0062).
          */
         get: operations["listWebhooks"];
         put?: never;
@@ -1400,7 +1408,14 @@ export interface paths {
     };
     "/api/v1/webhooks/{id}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -1426,7 +1441,14 @@ export interface paths {
     };
     "/api/v1/webhooks/{id}/token": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -1460,7 +1482,9 @@ export interface paths {
         /**
          * Call an incoming webhook
          * @description Public: the secret token in the path is the credential (#85, #91, ADR-0041). Runs the
-         *     webhook's action as a job of the user `webhook <name>`; the body is ignored.
+         *     webhook's action as a job of the user `webhook <name>`; the body is ignored. Tokens of
+         *     a remote environment start with its ID and a dot; the server forwards their calls to
+         *     its agent, and answers 503 while the agent is offline (ADR-0062).
          *     A redeploy of a stack runs `compose pull` and `compose up`. A redeploy of a container
          *     pulls its image and recreates it with the same settings: it fails if the container has
          *     settings that recreating would lose. A restart restarts the stack or container as it
@@ -7951,7 +7975,14 @@ export interface operations {
     };
     listWebhooks: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7966,6 +7997,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         webhooks: components["schemas"]["Webhook"][];
+                        /** @description Remote environments whose webhooks could not be listed. */
+                        unavailable?: components["schemas"]["UnavailableEnvironment"][];
                     };
                 };
             };
@@ -7976,7 +8009,14 @@ export interface operations {
     };
     createWebhook: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8010,7 +8050,14 @@ export interface operations {
     };
     updateWebhook: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -8043,7 +8090,14 @@ export interface operations {
     };
     deleteWebhook: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -8067,7 +8121,14 @@ export interface operations {
     };
     newWebhookToken: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Environment whose items are meant (ADR-0062). The items of a remote environment live
+                 *     on its agent and the request is forwarded there; without it, the server's own items.
+                 *     For a JSON body, its `environment` field counts when the parameter is absent.
+                 */
+                environment?: components["parameters"]["ItemEnvironment"];
+            };
             header?: never;
             path: {
                 id: number;

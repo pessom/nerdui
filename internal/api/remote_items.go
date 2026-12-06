@@ -11,9 +11,12 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/containerd/errdefs"
+	"github.com/go-chi/chi/v5"
 
+	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/httpjson"
@@ -38,7 +41,7 @@ type Unavailable struct {
 // environment is its own, so the request is served locally.
 func (h *Handler) forwardByEnvironment(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id, err := requestEnvironment(r)
+		id, fromBody, err := requestEnvironment(r)
 		if err != nil {
 			httpjson.WriteErr(w, r, h.Logger, err)
 			return
@@ -57,6 +60,10 @@ func (h *Handler) forwardByEnvironment(next http.Handler) http.Handler {
 			return
 		}
 		if !ok {
+			if fromBody {
+				next.ServeHTTP(w, r) // its validation reports the unknown environment
+				return
+			}
 			httpjson.WriteErr(w, r, h.Logger, fmt.Errorf("%w: environment %q not found", errdefs.ErrNotFound, id))
 			return
 		}
@@ -64,25 +71,25 @@ func (h *Handler) forwardByEnvironment(next http.Handler) http.Handler {
 	})
 }
 
-// requestEnvironment returns the environment named by the query or the JSON body, which it
-// leaves readable for the handler.
-func requestEnvironment(r *http.Request) (string, error) {
+// requestEnvironment returns the environment named by the query or (fromBody) the JSON body,
+// which it leaves readable for the handler.
+func requestEnvironment(r *http.Request) (id string, fromBody bool, err error) {
 	if id := r.URL.Query().Get("environment"); id != "" {
-		return id, nil
+		return id, false, nil
 	}
 	if r.Body == nil || (r.Method != http.MethodPost && r.Method != http.MethodPut) {
-		return "", nil
+		return "", false, nil
 	}
 	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
-		return "", nil
+		return "", false, nil
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxEnvironmentPeek+1))
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	_ = r.Body.Close()
 	if len(body) > maxEnvironmentPeek {
-		return "", fmt.Errorf("%w: request body too large", errdefs.ErrInvalidArgument)
+		return "", false, fmt.Errorf("%w: request body too large", errdefs.ErrInvalidArgument)
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	var v struct {
@@ -90,7 +97,7 @@ func requestEnvironment(r *http.Request) (string, error) {
 	}
 	// A malformed body is reported by the handler's own decoding.
 	_ = json.Unmarshal(body, &v)
-	return v.Environment, nil
+	return v.Environment, true, nil
 }
 
 // forwardTo sends the request to the agent of e, or explains why it cannot.
@@ -113,7 +120,8 @@ func (h *Handler) forwardTo(w http.ResponseWriter, r *http.Request, e *environme
 // list's field in the response, e.g. "schedules". Environments whose agent is offline,
 // incompatible or fails are reported as unavailable.
 func (h *Handler) remoteLists(r *http.Request, path, key string) ([]json.RawMessage, []Unavailable, error) {
-	if h.Agents == nil || h.EnvStore == nil {
+	// A list asked for one environment has only its items.
+	if h.Agents == nil || h.EnvStore == nil || r.URL.Query().Get("environment") != "" {
 		return nil, nil, nil
 	}
 	envs, err := h.EnvStore.ListEnvironments(r.Context())
@@ -163,4 +171,31 @@ func withEnvironment(item json.RawMessage, env string) json.RawMessage {
 		return item
 	}
 	return out
+}
+
+// ForwardHook sends a call of an incoming webhook to the agent that issued its token: an
+// agent's tokens start with its environment ID and a dot (ADR-0062). The agent checks the
+// token; the server only routes the call. Other tokens are served here.
+func (h *Handler) ForwardHook(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		env, _, ok := strings.Cut(chi.URLParam(r, "token"), ".")
+		if !ok || h.Agents == nil || agent.ValidID(env) != nil {
+			next(w, r)
+			return
+		}
+		e, found, err := h.lookupRemote(r.Context(), env)
+		if err != nil {
+			httpjson.WriteErr(w, r, h.Logger, err)
+			return
+		}
+		if !found {
+			httpjson.WriteError(w, http.StatusNotFound, httpjson.CodeNotFound, "unknown webhook")
+			return
+		}
+		if !h.Agents.Status(e.ID).Online {
+			httpjson.WriteError(w, http.StatusServiceUnavailable, httpjson.CodeUnavailable, "the host of this webhook is offline")
+			return
+		}
+		h.Agents.Forward(w, r, e.ID, "", "")
+	}
 }

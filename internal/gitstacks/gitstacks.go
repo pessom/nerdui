@@ -63,6 +63,9 @@ type Service struct {
 	// AllowFile permits file:// URLs (tests).
 	AllowFile bool
 	Now       func() time.Time
+	// TokenPrefix starts every new webhook token. An agent sets it to its environment ID and a
+	// dot, so that the server knows where to forward a call (ADR-0062).
+	TokenPrefix string
 
 	locks sync.Map // stack name → *sync.Mutex: one pull of a clone at a time
 }
