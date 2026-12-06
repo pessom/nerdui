@@ -32,6 +32,7 @@ import (
 )
 
 type fakeRuntime struct {
+	browser    runtime.RegistryBrowser
 	files      runtime.ContainerFiles
 	v          runtime.Versions
 	ns         []string
@@ -260,6 +261,8 @@ func (f *fakeRuntime) Stats(ctx context.Context, _, _ string, interval time.Dura
 	return nil
 }
 func (f *fakeRuntime) Registries() runtime.Registries { return fakeRegistries{f} }
+
+func (f *fakeRuntime) RegistryBrowser() runtime.RegistryBrowser { return f.browser }
 
 func (f *fakeRuntime) Volumes() runtime.Volumes { return fakeVolumes{f} }
 

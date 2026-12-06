@@ -43,6 +43,7 @@ func (f fakeRuntime) Events() runtime.EventSource                        { retur
 func (f fakeRuntime) Containers() runtime.Containers                     { return nil }
 func (f fakeRuntime) Images() runtime.Images                             { return nil }
 func (f fakeRuntime) Registries() runtime.Registries                     { return nil }
+func (f fakeRuntime) RegistryBrowser() runtime.RegistryBrowser           { return nil }
 func (f fakeRuntime) Volumes() runtime.Volumes                           { return nil }
 func (f fakeRuntime) Networks() runtime.Networks                         { return nil }
 func (f fakeRuntime) Compose() runtime.Compose                           { return nil }
@@ -518,6 +519,11 @@ func TestRouteAuthorization(t *testing.T) {
 		"POST /api/v1/environments/{env}/system/prune":                          "system:prune",
 		"POST /api/v1/environments/{env}/registries":                            "registries:write",
 		"DELETE /api/v1/environments/{env}/registries":                          "registries:write",
+		"GET /api/v1/environments/{env}/registries/browse/search":               "registries:read",
+		"GET /api/v1/environments/{env}/registries/browse/tags":                 "registries:read",
+		"GET /api/v1/environments/{env}/registries/browse/tag":                  "registries:read",
+		"DELETE /api/v1/environments/{env}/registries/browse/tag":               "registries:write",
+		"POST /api/v1/environments/{env}/registries/browse/retag":               "registries:write",
 		"GET /api/v1/jobs":                                                      "jobs:read",
 		"GET /api/v1/jobs/{id}":                                                 "jobs:read",
 		"GET /api/v1/jobs/{id}/stream":                                          "jobs:read",

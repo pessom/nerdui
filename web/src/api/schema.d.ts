@@ -3384,6 +3384,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environments/{env}/registries/browse/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Search repositories of a registry
+         * @description Requires `registries:read` (#50, ADR-0066), with the host's logins. Docker Hub uses its
+         *     search API; other registries their catalog filtered by `q` (up to 100), which some
+         *     registries limit or disable.
+         */
+        get: operations["searchRegistry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environments/{env}/registries/browse/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Tags of a repository
+         * @description Requires `registries:read`. Docker Hub gives digest, size and last update (newest
+         *     first); other registries the names (up to 1000), details per tag on request.
+         */
+        get: operations["listRegistryTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environments/{env}/registries/browse/tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What a tag points to
+         * @description Requires `registries:read`. Digest, media type, size, creation time and platforms.
+         */
+        get: operations["getRegistryTag"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a tag's manifest
+         * @description Requires `registries:write` (#94). Deletes the manifest by digest, so every tag of the
+         *     same digest goes too. 409 when the registry does not allow deletes (405 from it);
+         *     501 for Docker Hub. Unsafe request — send the CSRF token.
+         */
+        delete: operations["deleteRegistryTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environments/{env}/registries/browse/retag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a tag under a new name
+         * @description Requires `registries:write` (#94). Puts the tag's manifest under `newTag` in the same
+         *     repository, without pulling. Unsafe request — send the CSRF token.
+         */
+        post: operations["retagRegistry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/registries": {
         parameters: {
             query?: never;
@@ -5178,6 +5280,48 @@ export interface components {
             imagesSize: number;
             /** @description A BuildKit daemon is available for build cache pruning */
             buildKit: boolean;
+        };
+        RegistryRepository: {
+            name: string;
+            description?: string;
+            stars?: number;
+            /** Format: int64 */
+            pulls?: number;
+            official?: boolean;
+        };
+        RegistryTag: {
+            name: string;
+            digest?: string;
+            /** Format: int64 */
+            size?: number;
+            /** Format: date-time */
+            updated?: string;
+        };
+        RegistryTagDetail: {
+            name: string;
+            digest: string;
+            mediaType: string;
+            /**
+             * Format: int64
+             * @description Compressed size of a single-platform image
+             */
+            size?: number;
+            /** Format: date-time */
+            created?: string;
+            platforms?: {
+                os: string;
+                architecture: string;
+                variant?: string;
+                digest: string;
+                /** Format: int64 */
+                size?: number;
+            }[];
+        };
+        RetagRequest: {
+            registry?: string;
+            repository: string;
+            tag: string;
+            newTag: string;
         };
         Registry: {
             /** @description Key in the docker config, e.g. https://index.docker.io/v1/ */
@@ -11254,6 +11398,172 @@ export interface operations {
                     "application/octet-stream": string;
                     "application/gzip": string;
                 };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    searchRegistry: {
+        parameters: {
+            query?: {
+                /** @description Registry host, e.g. registry.local:5000; empty or docker.io for Docker Hub */
+                registry?: string;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Repositories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        repositories: components["schemas"]["RegistryRepository"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listRegistryTags: {
+        parameters: {
+            query: {
+                /** @description Registry host, e.g. registry.local:5000; empty or docker.io for Docker Hub */
+                registry?: string;
+                /** @description e.g. library/nginx or team/app; Docker Hub's official images may omit library/ */
+                repository: string;
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tags */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tags: components["schemas"]["RegistryTag"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getRegistryTag: {
+        parameters: {
+            query: {
+                /** @description Registry host, e.g. registry.local:5000; empty or docker.io for Docker Hub */
+                registry?: string;
+                /** @description e.g. library/nginx or team/app; Docker Hub's official images may omit library/ */
+                repository: string;
+                tag: string;
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tag */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryTagDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteRegistryTag: {
+        parameters: {
+            query: {
+                /** @description Registry host, e.g. registry.local:5000; empty or docker.io for Docker Hub */
+                registry?: string;
+                /** @description e.g. library/nginx or team/app; Docker Hub's official images may omit library/ */
+                repository: string;
+                tag: string;
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        digest: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            501: components["responses"]["Error"];
+        };
+    };
+    retagRegistry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetagRequest"];
+            };
+        };
+        responses: {
+            /** @description Tagged */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];

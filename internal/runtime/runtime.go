@@ -22,6 +22,8 @@ type Runtime interface {
 	Networks() Networks
 	Compose() Compose
 	Registries() Registries
+	// RegistryBrowser searches registries and manages their tags (#50, #94, ADR-0066).
+	RegistryBrowser() RegistryBrowser
 	Events() EventSource
 	Close() error
 }
