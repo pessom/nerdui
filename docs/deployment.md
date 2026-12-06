@@ -263,6 +263,44 @@ reads from Prometheus; network traffic is not part of containerd's metrics.
    token. **Test connection** reports how many containers have metrics; **Save** turns on the
    periods on the Stats tab.
 
+## Metrics for Prometheus
+
+nerdui exports what it knows for a monitoring system (#68, ADR-0063), in the Prometheus text
+format:
+
+- `/api/v1/environments/<env>/metrics`: the host's usage as nerdui samples it
+  (`nerdui_host_cpu_percent`, `nerdui_host_memory_used_bytes`, filesystems, network) and the
+  inventory of every namespace (`nerdui_containers{state}`, `nerdui_containers_unhealthy`,
+  images and their size, volumes, networks). A remote environment's come from its agent.
+- `/api/v1/metrics`: nerdui itself (`nerdui_build_info`, `nerdui_jobs{status}`,
+  `nerdui_environments{kind,status}`, which shows offline agents).
+
+Per-container CPU, memory and I/O come from containerd's own endpoint (above). Both need the
+`system:read` permission: create an API key for Prometheus (a role with `system:read`, such as
+`viewer`, is enough) and save it in a file Prometheus can read. With nerdui's self-signed
+certificate, give Prometheus the certificate (`/var/lib/nerdui/tls/cert.pem`) as its CA:
+
+```yaml
+scrape_configs:
+  - job_name: nerdui
+    scheme: https
+    metrics_path: /api/v1/metrics
+    authorization: { credentials_file: /etc/prometheus/nerdui.key }
+    tls_config: { ca_file: /etc/prometheus/nerdui.pem }
+    static_configs: [{ targets: ["nerdui.example:9443"] }]
+  # One job per environment; add one for each remote environment, e.g. web-1.
+  - job_name: nerdui-local
+    scheme: https
+    metrics_path: /api/v1/environments/local/metrics
+    scrape_interval: 60s
+    authorization: { credentials_file: /etc/prometheus/nerdui.key }
+    tls_config: { ca_file: /etc/prometheus/nerdui.pem }
+    static_configs: [{ targets: ["nerdui.example:9443"] }]
+```
+
+With `--base-path`, prefix the paths with it. Each scrape lists every namespace's containers,
+images, volumes and networks: 30 to 60 seconds between scrapes is enough.
+
 ## AppArmor on Linux 7
 
 On Linux 7 with AppArmor and `kernel.apparmor_restrict_unprivileged_unconfined=1` (the default of

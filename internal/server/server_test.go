@@ -489,6 +489,8 @@ func TestRouteAuthorization(t *testing.T) {
 		"DELETE /api/v1/git/known-hosts":                                        "settings:write",
 		"GET /api/v1/environments/{env}/stacks/{name}":                          "stacks:read",
 		"GET /api/v1/environments/{env}/host/metrics":                           "system:read",
+		"GET /api/v1/environments/{env}/metrics":                                "system:read",
+		"GET /api/v1/metrics":                                                   "system:read",
 		"GET /api/v1/settings/host-alerts":                                      "settings:read",
 		"PUT /api/v1/settings/host-alerts":                                      "settings:write",
 		"DELETE /api/v1/environments/{env}/stacks/{name}":                       "stacks:write",

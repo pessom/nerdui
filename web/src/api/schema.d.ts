@@ -1686,6 +1686,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics of nerdui for Prometheus
+         * @description Requires `system:read` (#68, ADR-0063). The Prometheus text format 0.0.4:
+         *     `nerdui_build_info{version}`, `nerdui_jobs{status}` and
+         *     `nerdui_environments{kind,status}` (agents online, offline, incompatible, not enrolled).
+         */
+        get: operations["getServerMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments": {
         parameters: {
             query?: never;
@@ -2936,6 +2958,33 @@ export interface paths {
          *     settings of a Git stack. Adopted stacks are forgotten instead (409).
          */
         delete: operations["deleteStack"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environments/{env}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Metrics of an environment for Prometheus
+         * @description Requires `system:read` (#68, ADR-0063). The Prometheus text format 0.0.4: the host's
+         *     usage where nerdui samples it (`nerdui_host_*`) and the inventory of every namespace
+         *     (`nerdui_containers{state}`, `nerdui_containers_unhealthy`, `nerdui_images`,
+         *     `nerdui_images_size_bytes`, `nerdui_volumes`, `nerdui_networks`), each with an
+         *     `environment` label. A remote environment's come from its agent.
+         */
+        get: operations["getEnvironmentMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8512,6 +8561,28 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getServerMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metrics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
     listEnvironments: {
         parameters: {
             query?: never;
@@ -10444,6 +10515,33 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getEnvironmentMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metrics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };

@@ -2011,6 +2011,23 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/metrics:
+    get:
+      tags: [environments]
+      operationId: getServerMetrics
+      summary: Metrics of nerdui for Prometheus
+      description: |
+        Requires `system:read` (#68, ADR-0063). The Prometheus text format 0.0.4:
+        `nerdui_build_info{version}`, `nerdui_jobs{status}` and
+        `nerdui_environments{kind,status}` (agents online, offline, incompatible, not enrolled).
+      responses:
+        "200":
+          description: Metrics
+          content:
+            text/plain:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /api/v1/environments:
     get:
       tags: [environments]
@@ -3682,6 +3699,29 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/metrics:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    get:
+      tags: [environments]
+      operationId: getEnvironmentMetrics
+      summary: Metrics of an environment for Prometheus
+      description: |
+        Requires `system:read` (#68, ADR-0063). The Prometheus text format 0.0.4: the host's
+        usage where nerdui samples it (`nerdui_host_*`) and the inventory of every namespace
+        (`nerdui_containers{state}`, `nerdui_containers_unhealthy`, `nerdui_images`,
+        `nerdui_images_size_bytes`, `nerdui_volumes`, `nerdui_networks`), each with an
+        `environment` label. A remote environment's come from its agent.
+      responses:
+        "200":
+          description: Metrics
+          content:
+            text/plain:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/host/metrics:
     parameters:
