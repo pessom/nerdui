@@ -7,6 +7,15 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.3.0-rc.1] - 2026-12-07
+
+First release candidate of 0.3: no more features are planned for 0.3.0. Highlights:
+
+- safe automatic updates: scan before updating, roll back unhealthy containers;
+- vulnerability scans of images with Trivy, on demand or on a schedule;
+- a graph of how a stack's services, networks and volumes relate;
+- browsing registries: search, tags, pull, retag and delete.
+
 ### Added
 
 - Safe automatic updates (#55, ADR-0068): two more settings under *Automatic updates*. *Scan
@@ -810,7 +819,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.6...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-rc.1...HEAD
+[0.3.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.6...v0.3.0-rc.1
 [0.3.0-alpha.6]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.5...v0.3.0-alpha.6
 [0.3.0-alpha.5]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.4...v0.3.0-alpha.5
 [0.3.0-alpha.4]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.3...v0.3.0-alpha.4
