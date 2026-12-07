@@ -4627,8 +4627,8 @@ export interface components {
             /** @description Image references updated */
             refs: string[];
             /** @enum {string} */
-            status: "updated" | "failed" | "skipped";
-            /** @description Why the update failed or was skipped */
+            status: "updated" | "failed" | "skipped" | "blocked";
+            /** @description Why the update failed, was skipped or was blocked (blocked: a safe-update check held the images back, #55) */
             message?: string;
             /** @description The job that ran the update (kept for an hour) */
             jobId?: string;
@@ -4666,6 +4666,17 @@ export interface components {
              * @enum {integer}
              */
             maxBatch: 0 | 1 | 3 | 5 | 10 | 20;
+            /**
+             * @description Safe updates (#55): the current and the new image of a container are scanned and the new one is not applied when it has more critical (critical) or more critical or high (high) vulnerabilities. Missing in a request means off.
+             * @enum {string}
+             */
+            scanPolicy?: "off" | "critical" | "high";
+            /**
+             * Format: int64
+             * @description Safe updates (#55): a recreated container must become healthy, or keep running when it has no healthcheck, within this time; otherwise the previous container is restored. 0 does not watch.
+             * @enum {integer}
+             */
+            healthSeconds?: 0 | 30 | 60 | 120 | 300;
         };
         AuditEntry: {
             /** Format: int64 */

@@ -116,6 +116,24 @@ func TestIntegrationRecreate(t *testing.T) {
 	if got := strings.TrimSpace(string(id)); got != newID+" true" {
 		t.Errorf("after rollback: %q, want %s running\n%s", got, newID, out.String())
 	}
+
+	// A new container that turns unhealthy is replaced by the previous one again (#55).
+	sick := s
+	sick.Healthcheck = &HealthcheckSpec{Command: "false", Interval: "2s", Retries: 1}
+	out.Reset()
+	healthPoll = 500 * time.Millisecond
+	_, err = c.Containers().Recreate(ctx, DefaultNamespace, name, sick,
+		RecreateOptions{Verify: WaitHealthy(c.Containers(), DefaultNamespace, 30*time.Second)}, &out)
+	if err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("recreate with a failing healthcheck: %v\n%s", err, out.String())
+	}
+	id, _ = exec.Command("nerdctl", "inspect", "-f", "{{.ID}} {{.State.Running}}", name).Output()
+	if got := strings.TrimSpace(string(id)); got != newID+" true" {
+		t.Errorf("after the health rollback: %q, want %s running\n%s", got, newID, out.String())
+	}
+	if ids, _ := exec.Command("nerdctl", "ps", "-aq", "--filter", "name="+name).Output(); len(strings.Fields(string(ids))) != 1 {
+		t.Errorf("containers left after the health rollback: %q", ids)
+	}
 }
 
 // TestIntegrationStopReleasesPorts stops a container through nerdui and finds its published

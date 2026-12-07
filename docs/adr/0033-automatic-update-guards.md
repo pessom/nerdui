@@ -34,6 +34,7 @@ Arcane offers a minimum age of new images and a confirmation before bulk updates
   background, as jobs logged like any automatic update. One run of an environment at a time
   (409 otherwise).
 - Waiting updates are kept in memory: after a restart the next check finds them again.
+- A scan policy and a health wait were added later (ADR-0068).
 
 ## Consequences
 

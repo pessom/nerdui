@@ -25,6 +25,7 @@ const statusColor: Record<AutoUpdateEntry["status"], string> = {
   updated: "teal",
   failed: "red",
   skipped: "gray",
+  blocked: "orange",
 };
 
 type AutoSettings = components["schemas"]["AutoUpdateSettings"];
@@ -44,6 +45,20 @@ const batches = [
     value: String(n),
     label: `More than ${n} at once`,
   })),
+];
+
+const scanPolicies = [
+  { value: "off", label: "Off" },
+  { value: "critical", label: "Block more critical" },
+  { value: "high", label: "Block more critical or high" },
+];
+
+const healthWaits = [
+  { value: "0", label: "Off" },
+  { value: "30", label: "30 seconds" },
+  { value: "60", label: "1 minute" },
+  { value: "120", label: "2 minutes" },
+  { value: "300", label: "5 minutes" },
 ];
 
 /** Automatic updates of a namespace's opted-in containers and stacks (#54, #56, ADR-0032/0033). */
@@ -93,7 +108,10 @@ export function AutoUpdateLog({ env, namespace }: { env: string; namespace: stri
         Containers and compose services labeled <Code>nerdui.auto-update=true</Code> are pulled and
         recreated after a scheduled check finds a newer image for their tag. Turn it on with
         &quot;Update automatically&quot; when creating or editing a container, or with the label in
-        a compose file. Containers with settings recreating would lose are skipped.
+        a compose file. Containers with settings recreating would lose are skipped. Safe updates
+        scan the current and the new image of a container first, and restore the previous container
+        when the new one exits or turns unhealthy; images held back this way are marked blocked and
+        not tried again until a newer one appears.
       </Text>
       {settings.data && (
         <Group align="flex-end" gap="md" wrap="wrap">
@@ -122,6 +140,35 @@ export function AutoUpdateLog({ env, namespace }: { env: string; namespace: stri
             onChange={(v) =>
               v !== null &&
               save.mutate({ ...settings.data, maxBatch: Number(v) as AutoSettings["maxBatch"] })
+            }
+            allowDeselect={false}
+            disabled={save.isPending}
+          />
+          <Select
+            label="Scan before updating"
+            description="Compare the new image's vulnerabilities"
+            w={240}
+            data={scanPolicies}
+            value={settings.data.scanPolicy ?? "off"}
+            onChange={(v) =>
+              v !== null &&
+              save.mutate({ ...settings.data, scanPolicy: v as AutoSettings["scanPolicy"] })
+            }
+            allowDeselect={false}
+            disabled={save.isPending}
+          />
+          <Select
+            label="Roll back unhealthy containers"
+            description="Watch the new container for"
+            w={240}
+            data={healthWaits}
+            value={String(settings.data.healthSeconds ?? 0)}
+            onChange={(v) =>
+              v !== null &&
+              save.mutate({
+                ...settings.data,
+                healthSeconds: Number(v) as AutoSettings["healthSeconds"],
+              })
             }
             allowDeselect={false}
             disabled={save.isPending}

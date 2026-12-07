@@ -9,6 +9,12 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- Safe automatic updates (#55, ADR-0068): two more settings under *Automatic updates*. *Scan
+  before updating* scans the current and the new image of a container and holds the update back
+  when the new one has more critical (or critical and high) vulnerabilities. *Roll back
+  unhealthy containers* keeps the previous container until the new one is healthy, or still
+  running without a healthcheck, and restores it otherwise. Held-back updates are logged as
+  *blocked* and not tried again until a newer image appears.
 - Vulnerability scans of images (#48, ADR-0067): scan an image or all images of a namespace with
   Trivy, which nerdui runs in a temporary container (nothing to install on the host); on demand or
   with the new *Scan images* schedule. The image list shows critical and high counts; a dialog

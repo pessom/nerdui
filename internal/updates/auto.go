@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"sort"
 	"strings"
@@ -36,6 +37,8 @@ const (
 	StatusUpdated = "updated"
 	StatusFailed  = "failed"
 	StatusSkipped = "skipped"
+	// StatusBlocked: a safe-update check held the new images back (#55); they are not tried again.
+	StatusBlocked = "blocked"
 )
 
 // AutoUser is the job user of automatic updates.
@@ -85,6 +88,8 @@ type Updater struct {
 	Now    func() time.Time
 	// Notify, when set, receives events about updates done, failed and waiting (#86).
 	Notify func(notify.Event)
+	// Scanner, when set, scans images for the scan policy (#55); nil: the policy is not applied.
+	Scanner ImageScanner
 	// Base is the context of approved updates, canceled on shutdown; nil: never canceled.
 	Base context.Context //nolint:containedctx // background work outlives the approving request
 
@@ -92,6 +97,23 @@ type Updater struct {
 	running map[string]bool
 	pending map[string]Pending // by environment
 }
+
+// ImageScanner scans an image and keeps the result (#55); *scans.Service implements it.
+type ImageScanner interface {
+	ScanImage(ctx context.Context, env *environment.Environment, namespace, ref, user string, out io.Writer) (runtime.ScanReport, error)
+}
+
+// Scan policies of safe updates (#55, ADR-0068): a new image with more vulnerabilities of the
+// severity, or worse, than the current one is not applied.
+const (
+	ScanOff      = "off"
+	ScanCritical = "critical"
+	ScanHigh     = "high"
+)
+
+// HealthWaits are the allowed times a recreated container is watched before the previous one
+// is removed (#55); 0 does not watch.
+var HealthWaits = []int64{0, 30, 60, 120, 300}
 
 // Delays are the allowed minimum ages of a new image before it is applied (#56).
 var Delays = []time.Duration{0, time.Hour, 6 * time.Hour, 24 * time.Hour, 72 * time.Hour, 168 * time.Hour}
@@ -115,6 +137,11 @@ type AutoSettings struct {
 	DelaySeconds int64 `json:"delaySeconds"`
 	// MaxBatch: when more updates than this are due at once, they wait for approval (0: never).
 	MaxBatch int `json:"maxBatch"`
+	// ScanPolicy blocks new images with more critical (or critical and high) vulnerabilities.
+	ScanPolicy string `json:"scanPolicy"`
+	// HealthSeconds: a recreated container must stay running, or become healthy, this long;
+	// otherwise the previous container is restored (0: not watched).
+	HealthSeconds int64 `json:"healthSeconds"`
 }
 
 // Pending are updates waiting for approval because there were more than MaxBatch.
@@ -127,7 +154,7 @@ func autoSettingKey(env string) string { return "environments/" + env + "/auto-u
 
 // Settings returns the environment's automatic update settings.
 func (u *Updater) Settings(ctx context.Context, env string) (AutoSettings, error) {
-	def := AutoSettings{MaxBatch: DefaultMaxBatch}
+	def := AutoSettings{MaxBatch: DefaultMaxBatch, ScanPolicy: ScanOff}
 	v, err := u.Store.GetSetting(ctx, autoSettingKey(env))
 	if store.IsNotFound(err) {
 		return def, nil
@@ -136,21 +163,37 @@ func (u *Updater) Settings(ctx context.Context, env string) (AutoSettings, error
 		return AutoSettings{}, err
 	}
 	var s AutoSettings
-	if json.Unmarshal([]byte(v), &s) != nil || s.validate() != nil {
+	if json.Unmarshal([]byte(v), &s) != nil {
+		return def, nil
+	}
+	s = s.normalize()
+	if s.validate() != nil {
 		return def, nil
 	}
 	return s, nil
+}
+
+// normalize reads a missing scan policy, as in settings saved before #55, as off.
+func (s AutoSettings) normalize() AutoSettings {
+	if s.ScanPolicy == "" {
+		s.ScanPolicy = ScanOff
+	}
+	return s
 }
 
 func (s AutoSettings) validate() error {
 	if !slices.Contains(Delays, time.Duration(s.DelaySeconds)*time.Second) || !slices.Contains(MaxBatches, s.MaxBatch) {
 		return fmt.Errorf("%w: delay %ds, batch %d", ErrInvalidAutoSettings, s.DelaySeconds, s.MaxBatch)
 	}
+	if !slices.Contains([]string{ScanOff, ScanCritical, ScanHigh}, s.ScanPolicy) || !slices.Contains(HealthWaits, s.HealthSeconds) {
+		return fmt.Errorf("%w: scan policy %q, health wait %ds", ErrInvalidAutoSettings, s.ScanPolicy, s.HealthSeconds)
+	}
 	return nil
 }
 
 // SetSettings stores the environment's automatic update settings.
 func (u *Updater) SetSettings(ctx context.Context, env string, s AutoSettings) error {
+	s = s.normalize()
 	if err := s.validate(); err != nil {
 		return err
 	}
@@ -407,6 +450,16 @@ func (u *Updater) apply(ctx context.Context, env *environment.Environment, t Tar
 		u.record(ctx, env, t, StatusSkipped, reason, "", started)
 		return
 	}
+	// Images a safe-update check held back are not tried again; newer ones are.
+	if last, err := u.Store.LastAutoUpdate(ctx, db.LastAutoUpdateParams{
+		Environment: env.ID, Namespace: t.Namespace, Kind: t.Kind, Name: t.Name,
+	}); err == nil && last.Status == StatusBlocked && last.Digests == strings.Join(t.Digests, ",") {
+		return
+	}
+	set, err := u.Settings(ctx, env.ID)
+	if err != nil {
+		return
+	}
 
 	var fn jobs.Func
 	spec := jobs.Spec{
@@ -423,7 +476,17 @@ func (u *Updater) apply(ctx context.Context, env *environment.Environment, t Tar
 			if err != nil {
 				return err
 			}
-			newID, err := containers.Recreate(ctx, t.Namespace, id, cur.Spec, runtime.RecreateOptions{Pull: true}, out)
+			opts := runtime.RecreateOptions{Pull: true}
+			if set.ScanPolicy != ScanOff && u.Scanner != nil {
+				if err := u.scanGuard(ctx, env, t.Namespace, cur.Spec.Image, set.ScanPolicy, out); err != nil {
+					return err
+				}
+				opts.Pull = false // pulled for the scan
+			}
+			if set.HealthSeconds > 0 {
+				opts.Verify = heldBack(runtime.WaitHealthy(containers, t.Namespace, time.Duration(set.HealthSeconds)*time.Second))
+			}
+			newID, err := containers.Recreate(ctx, t.Namespace, id, cur.Spec, opts, out)
 			if newID != "" {
 				out.SetResult("containerId", newID)
 			}
@@ -466,6 +529,10 @@ func (u *Updater) apply(ctx context.Context, env *environment.Environment, t Tar
 	case runErr = <-done:
 	case <-ctx.Done():
 		runErr = ctx.Err()
+	}
+	if errors.Is(runErr, errHeldBack) {
+		u.record(ctx, env, t, StatusBlocked, truncate(runErr.Error()), job.ID, started)
+		return
 	}
 	if runErr != nil {
 		u.record(ctx, env, t, StatusFailed, truncate(runErr.Error()), job.ID, started)
@@ -537,7 +604,7 @@ func (u *Updater) record(ctx context.Context, env *environment.Environment, t Ta
 			Kind: notify.KindAutoUpdateDone, Severity: notify.SeverityInfo, Environment: env.ID, Namespace: t.Namespace,
 			Title: what + " updated", Message: strings.Join(t.Refs, ", "), Object: t.Kind + "/" + t.Name,
 		})
-	case StatusFailed:
+	case StatusFailed, StatusBlocked:
 		u.notify(notify.Event{
 			Kind: notify.KindAutoUpdateFailed, Severity: notify.SeverityError, Environment: env.ID, Namespace: t.Namespace,
 			Title: what + " could not be updated", Message: msg, Object: t.Kind + "/" + t.Name,
@@ -572,4 +639,57 @@ func (u *Updater) Log(ctx context.Context, env, namespace string, limit int) ([]
 		})
 	}
 	return out, nil
+}
+
+// errHeldBack marks updates a safe-update check refused (#55).
+var errHeldBack = errors.New("held back")
+
+type heldBackError struct{ err error }
+
+func (e heldBackError) Error() string   { return e.err.Error() }
+func (e heldBackError) Unwrap() []error { return []error{e.err, errHeldBack} }
+
+// heldBack marks a failed check of the new container as a held-back update; cancellation is not.
+func heldBack(verify func(context.Context, string, io.Writer) error) func(context.Context, string, io.Writer) error {
+	return func(ctx context.Context, id string, out io.Writer) error {
+		err := verify(ctx, id, out)
+		if err != nil && ctx.Err() == nil {
+			return heldBackError{err}
+		}
+		return err
+	}
+}
+
+// scanGuard scans the current image of ref, pulls the new one and scans it (#55); the update is
+// held back when the new image has more vulnerabilities of the policy's severities.
+func (u *Updater) scanGuard(ctx context.Context, env *environment.Environment, ns, ref, policy string, out io.Writer) error {
+	_, _ = fmt.Fprintf(out, "\x1b[1mScanning the current image\x1b[0m\r\n")
+	before, err := u.Scanner.ScanImage(ctx, env, ns, ref, AutoUser, out)
+	if err != nil {
+		return fmt.Errorf("scan the current image: %w", err)
+	}
+	if err := env.Runtime.Images().Pull(ctx, ns, ref, runtime.PullOptions{}, out); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(out, "\r\n\x1b[1mScanning the new image\x1b[0m\r\n")
+	after, err := u.Scanner.ScanImage(ctx, env, ns, ref, AutoUser, out)
+	if err != nil {
+		return fmt.Errorf("scan the new image: %w", err)
+	}
+	if msg := worse(policy, before.Counts, after.Counts); msg != "" {
+		return heldBackError{fmt.Errorf("the new image of %s has %s", ref, msg)}
+	}
+	_, _ = fmt.Fprintf(out, "The new image passes the scan policy\r\n")
+	return nil
+}
+
+// worse describes how the new counts break the policy, or returns "".
+func worse(policy string, before, after runtime.SeverityCounts) string {
+	if after.Critical > before.Critical {
+		return fmt.Sprintf("more critical vulnerabilities (%d instead of %d)", after.Critical, before.Critical)
+	}
+	if policy == ScanHigh && after.High > before.High {
+		return fmt.Sprintf("more high vulnerabilities (%d instead of %d)", after.High, before.High)
+	}
+	return ""
 }

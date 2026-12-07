@@ -208,11 +208,16 @@ func (f *fakeRuntime) Spec(context.Context, string, string) (runtime.ContainerSp
 	return f.spec, f.err
 }
 
-func (f *fakeRuntime) Recreate(_ context.Context, _, _ string, spec runtime.CreateSpec, opts runtime.RecreateOptions, out io.Writer) (string, error) {
+func (f *fakeRuntime) Recreate(ctx context.Context, _, _ string, spec runtime.CreateSpec, opts runtime.RecreateOptions, out io.Writer) (string, error) {
 	f.mu.Lock()
 	f.recreated = append(f.recreated, spec)
 	f.recreatePull = opts.Pull
 	f.mu.Unlock()
+	if opts.Verify != nil {
+		if err := opts.Verify(ctx, f.createID, out); err != nil {
+			return "", fmt.Errorf("%w (rolled back to the previous container)", err)
+		}
+	}
 	_, _ = io.WriteString(out, "Recreated\n")
 	return f.createID, f.createErr
 }
