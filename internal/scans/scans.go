@@ -171,6 +171,11 @@ func (s *Service) scanOne(ctx context.Context, env *environment.Environment, ns,
 	return rep, err
 }
 
+// ScanImage scans an image and records the result (#55: safe automatic updates).
+func (s *Service) ScanImage(ctx context.Context, env *environment.Environment, ns, ref, user string, out io.Writer) (runtime.ScanReport, error) {
+	return s.scanOne(ctx, env, ns, ref, user, out)
+}
+
 // Start scans one image of a namespace as a job.
 func (s *Service) Start(env *environment.Environment, ns, ref, user string) (jobs.Job, error) {
 	return s.Jobs.Start(jobs.Spec{

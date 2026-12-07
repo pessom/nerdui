@@ -124,6 +124,17 @@ describe("image updates", () => {
               finishedAt: "2027-03-01T10:00:00Z",
             },
             {
+              id: 3,
+              namespace: "default",
+              kind: "container",
+              name: "api",
+              refs: ["docker.io/library/nginx:1"],
+              status: "blocked",
+              message: "the new container is unhealthy (rolled back to the previous container)",
+              startedAt: "2027-03-01T10:00:00Z",
+              finishedAt: "2027-03-01T10:00:00Z",
+            },
+            {
               id: 1,
               namespace: "default",
               kind: "stack",
@@ -150,6 +161,7 @@ describe("image updates", () => {
     expect(await within(log).findByText("Stack app")).toBeInTheDocument();
     expect(within(log).getByText("recreating would lose settings: tmpfs")).toBeInTheDocument();
     expect(within(log).getByText("updated")).toBeInTheDocument();
+    expect(within(log).getByText("blocked")).toBeInTheDocument();
 
     expect(within(log).getByText("1 updates wait for approval")).toBeInTheDocument();
     expect(within(log).getByText(/db \(default\)/)).toBeInTheDocument();
@@ -167,6 +179,28 @@ describe("image updates", () => {
       expect(
         calls.find((c) => c.method === "PUT" && c.path.endsWith("/settings/auto-updates"))?.body,
       ).toEqual({ delaySeconds: 259200, maxBatch: 5 }),
+    );
+
+    // Safe updates (#55).
+    fireEvent.click(within(log).getByLabelText("Scan before updating", { selector: "input" }));
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Block more critical or high", hidden: true }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.method === "PUT" && c.path.endsWith("/settings/auto-updates")).at(-1)
+          ?.body,
+      ).toMatchObject({ scanPolicy: "high" }),
+    );
+    fireEvent.click(
+      within(log).getByLabelText("Roll back unhealthy containers", { selector: "input" }),
+    );
+    fireEvent.click(await screen.findByRole("option", { name: "1 minute", hidden: true }));
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.method === "PUT" && c.path.endsWith("/settings/auto-updates")).at(-1)
+          ?.body,
+      ).toMatchObject({ scanPolicy: "high", healthSeconds: 60 }),
     );
   });
 });

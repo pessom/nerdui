@@ -25,6 +25,9 @@ import (
 type RecreateOptions struct {
 	// Pull pulls the image before replacing the container (an update).
 	Pull bool
+	// Verify, when set, checks the new container after it started (#55); an error removes it
+	// and restores the previous container. It is not called when the container was stopped.
+	Verify func(ctx context.Context, newID string, out io.Writer) error
 }
 
 // Recreate replaces a container with one created from spec under the same name (#18,
@@ -113,6 +116,17 @@ func (cc clientContainers) Recreate(ctx context.Context, namespace, ref string, 
 		return "", fmt.Errorf("%w (the previous container was restored)", err)
 	}
 
+	if opts.Verify != nil && cur.Running {
+		if verr := opts.Verify(ctx, newID, out); verr != nil {
+			_, _ = fmt.Fprintf(out, "\r\n\x1b[1;31m%v\x1b[0m\r\n\x1b[1mRolling back to the previous container\x1b[0m\r\n", verr)
+			_ = cc.Do(bg, namespace, newID, ActionRemove, ActionOptions{Force: true})
+			if rerr := cc.rename(namespaces.WithNamespace(bg, namespace), cl, oldID, spec.Name, gopts); rerr != nil {
+				return "", fmt.Errorf("%w; restoring the name failed too (%w): the previous container is %s", verr, rerr, parked)
+			}
+			cc.restart(bg, namespace, oldID, cur.Running, out)
+			return "", fmt.Errorf("%w (rolled back to the previous container)", verr)
+		}
+	}
 	_, _ = fmt.Fprintf(out, "\x1b[1mRemoving the previous container\x1b[0m\r\n")
 	if err := cc.removeParked(bg, namespace, oldID, out); err != nil {
 		_, _ = fmt.Fprintf(out, "Could not remove %s (%s): %v\r\n", parked, oldID[:12], err)

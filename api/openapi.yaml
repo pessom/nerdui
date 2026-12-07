@@ -5705,8 +5705,8 @@ components:
         kind: { type: string, enum: [container, stack] }
         name: { type: string, description: Container name or stack name }
         refs: { type: array, items: { type: string }, description: Image references updated }
-        status: { type: string, enum: [updated, failed, skipped] }
-        message: { type: string, description: Why the update failed or was skipped }
+        status: { type: string, enum: [updated, failed, skipped, blocked] }
+        message: { type: string, description: "Why the update failed, was skipped or was blocked (blocked: a safe-update check held the images back, #55)" }
         jobId: { type: string, description: The job that ran the update (kept for an hour) }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }
@@ -5749,6 +5749,21 @@ components:
           type: integer
           enum: [0, 1, 3, 5, 10, 20]
           description: More due updates than this wait for approval; 0 never asks
+        scanPolicy:
+          type: string
+          enum: ["off", critical, high]
+          description: >
+            Safe updates (#55): the current and the new image of a container are scanned and the
+            new one is not applied when it has more critical (critical) or more critical or high
+            (high) vulnerabilities. Missing in a request means off.
+        healthSeconds:
+          type: integer
+          format: int64
+          enum: [0, 30, 60, 120, 300]
+          description: >
+            Safe updates (#55): a recreated container must become healthy, or keep running when it
+            has no healthcheck, within this time; otherwise the previous container is restored.
+            0 does not watch.
     AuditEntry:
       type: object
       required: [id, at, action, result]

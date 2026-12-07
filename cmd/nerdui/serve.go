@@ -278,10 +278,16 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 		incoming.TokenPrefix = local.ID + "."
 		gitStacks.TokenPrefix = local.ID + "."
 	}
+	// Vulnerability scans of images (#48, ADR-0067); archives are written next to the data.
+	imageScans := &scans.Service{
+		Store: st.Write(), Jobs: jobManager, TmpDir: filepath.Join(cfg.DataDir, "scans"),
+		Image: cfg.ScannerImage, Logger: logger,
+	}
 	// Image update checks (#53) on each environment's schedule, each followed by the automatic
 	// updates of opted-in containers and stacks (#54).
 	autoUpdates := &updates.Updater{
 		Store: st.Write(), Jobs: jobManager, Stacks: stackService, Base: checkCtx, Notify: notifier.Notify,
+		Scanner: imageScans,
 	}
 	imageUpdates := &updates.Checker{
 		Environments: envs, Store: st.Write(), Logger: logger, AfterCheck: autoUpdates.Run, Notify: notifier.Notify,
@@ -291,11 +297,6 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 		Store: st, DataDir: cfg.DataDir, StacksDir: cfg.EffectiveStacksDir(), KeyFile: cfg.EffectiveSecretKeyFile(),
 	}
 	volumeBackups := &volbackup.Service{Store: st.Write(), Box: box}
-	// Vulnerability scans of images (#48, ADR-0067); archives are written next to the data.
-	imageScans := &scans.Service{
-		Store: st.Write(), Jobs: jobManager, TmpDir: filepath.Join(cfg.DataDir, "scans"),
-		Image: cfg.ScannerImage, Logger: logger,
-	}
 	schedules := &scheduler.Service{
 		Store: st.Write(), Jobs: jobManager, Environments: envs, Actions: incoming, Backup: backupSource,
 		Volumes: volumeBackups, Scans: imageScans,

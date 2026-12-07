@@ -131,8 +131,14 @@ func (h *Handler) getAutoUpdateSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.log().Info("automatic update settings saved", "environment", EnvFrom(r.Context()).ID,
-		"delay", time.Duration(s.DelaySeconds)*time.Second, "max_batch", s.MaxBatch)
-	httpjson.Write(w, http.StatusOK, s)
+		"delay", time.Duration(s.DelaySeconds)*time.Second, "max_batch", s.MaxBatch,
+		"scan_policy", s.ScanPolicy, "health_wait", time.Duration(s.HealthSeconds)*time.Second)
+	saved, err := h.AutoUpdates.Settings(r.Context(), EnvFrom(r.Context()).ID)
+	if err != nil {
+		httpjson.WriteErr(w, r, h.Logger, err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, saved)
 }
 
 // PUT /api/v1/environments/{env}/settings/auto-updates  AutoSettings
@@ -147,15 +153,22 @@ func (h *Handler) putAutoUpdateSettings(w http.ResponseWriter, r *http.Request) 
 	if err := h.AutoUpdates.SetSettings(r.Context(), EnvFrom(r.Context()).ID, s); err != nil {
 		if errors.Is(err, updates.ErrInvalidAutoSettings) {
 			httpjson.WriteError(w, http.StatusBadRequest, httpjson.CodeInvalidArgument,
-				"delaySeconds must be 0, 3600, 21600, 86400, 259200 or 604800; maxBatch 0, 1, 3, 5, 10 or 20")
+				"delaySeconds must be 0, 3600, 21600, 86400, 259200 or 604800; maxBatch 0, 1, 3, 5, 10 or 20; "+
+					"scanPolicy off, critical or high; healthSeconds 0, 30, 60, 120 or 300")
 			return
 		}
 		httpjson.WriteErr(w, r, h.Logger, err)
 		return
 	}
 	h.log().Info("automatic update settings saved", "environment", EnvFrom(r.Context()).ID,
-		"delay", time.Duration(s.DelaySeconds)*time.Second, "max_batch", s.MaxBatch)
-	httpjson.Write(w, http.StatusOK, s)
+		"delay", time.Duration(s.DelaySeconds)*time.Second, "max_batch", s.MaxBatch,
+		"scan_policy", s.ScanPolicy, "health_wait", time.Duration(s.HealthSeconds)*time.Second)
+	saved, err := h.AutoUpdates.Settings(r.Context(), EnvFrom(r.Context()).ID)
+	if err != nil {
+		httpjson.WriteErr(w, r, h.Logger, err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, saved)
 }
 
 // autoUpdatesLimit is the number of log entries returned.
