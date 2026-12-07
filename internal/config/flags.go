@@ -46,6 +46,7 @@ func BindServeFlags(fs *pflag.FlagSet, c *Config) {
 	str(&c.LogLevel, "log-level", "log level: debug, info, warn, error")
 	fs.BoolVar(&c.DisableExec, "disable-exec", c.DisableExec,
 		"turn off the web terminal into containers and their files (env "+EnvName("disable-exec")+")")
+	str(&c.ScannerImage, "scanner-image", "Trivy image for vulnerability scans, e.g. a mirror (default: the pinned aquasec/trivy)")
 	fs.BoolVar(&c.EnableHostShell, "enable-host-shell", c.EnableHostShell,
 		"let users with the host:exec permission open a root shell on this host (env "+EnvName("enable-host-shell")+")")
 	fs.BoolVar(&c.NoLocalEnvironment, "no-local-environment", c.NoLocalEnvironment,

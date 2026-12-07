@@ -9,6 +9,11 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- Vulnerability scans of images (#48, ADR-0067): scan an image or all images of a namespace with
+  Trivy, which nerdui runs in a temporary container (nothing to install on the host); on demand or
+  with the new *Scan images* schedule. The image list shows critical and high counts; a dialog
+  lists the findings with filters, the scan history and CSV/JSON exports. `--scanner-image`
+  replaces the pinned Trivy image.
 - Stack graph (#32): a Graph tab on the stack page shows what each service depends on (with the
   condition: started, healthy, completed), the networks it joins and the volumes it mounts,
   services in profiles included. A service opens its container, a network or volume its list.
@@ -18,6 +23,12 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   a tag points to (digest, platforms, sizes, creation time), pulls it, copies it to a new tag
   and deletes it where the registry allows (every tag of the same image goes with it). Uses the
   host's logins; a remote host browses through its agent.
+
+### Upgrade notes
+
+- Database migration 25 (image scans, the images.scan schedule kind) is applied on start, with a
+  backup. The first scan downloads Trivy (about 200 MB) and its database into the `nerdui`
+  namespace.
 
 ## [0.3.0-alpha.6] - 2026-12-06
 

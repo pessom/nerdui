@@ -27,6 +27,7 @@ import (
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/notify"
 	"github.com/pessom/nerdui/internal/runtime"
+	"github.com/pessom/nerdui/internal/scans"
 	"github.com/pessom/nerdui/internal/scheduler"
 	"github.com/pessom/nerdui/internal/stacks"
 	"github.com/pessom/nerdui/internal/templates"
@@ -48,6 +49,8 @@ type Handler struct {
 	ExecDisabled bool
 	// HostShell turns on the shell on the host (--enable-host-shell, #67, ADR-0065).
 	HostShell bool
+	// Scans scans images for vulnerabilities (#48, ADR-0067); nil disables it.
+	Scans *scans.Service
 	// HostPaths are where the local host's settings are read for warnings (ADR-0060); empty
 	// means /proc and /sys.
 	HostPaths hostcheck.Paths
@@ -135,6 +138,7 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 		r.Method(http.MethodPut, "/settings/auto-updates", g.Protect(authz.SettingsWrite, h.putAutoUpdateSettings))
 		// Update checks only ask registries: they work in read-only mode too (#53).
 		r.Method(http.MethodGet, "/image-updates", g.Protect(authz.ImagesRead, h.listImageUpdates))
+		h.imageScanRoutes(r, g)
 		r.Method(http.MethodPost, "/image-updates/check", g.Protect(authz.ImagesRead, h.checkImageUpdates))
 		r.Method(http.MethodGet, "/auto-updates", g.Protect(authz.ContainersRead, h.listAutoUpdates))
 		r.Method(http.MethodPost, "/auto-updates/approve", g.Protect(authz.SettingsWrite, h.approveAutoUpdates))
@@ -189,6 +193,7 @@ func (h *Handler) runtimeRoutes(r chi.Router, g *authz.Guard) {
 	r.Method(http.MethodGet, "/images/save", g.Protect(authz.ImagesWrite, h.saveImages))
 	r.Method(http.MethodPost, "/images/load", g.Protect(authz.ImagesWrite, h.loadImages))
 	r.Method(http.MethodPost, "/images/pull", g.Protect(authz.ImagesWrite, h.pullImage))
+	h.imageScanRunRoutes(r, g)
 	r.Method(http.MethodPost, "/images/push", g.Protect(authz.ImagesWrite, h.pushImage))
 	r.Method(http.MethodGet, "/images/builder", g.Protect(authz.ImagesRead, h.builderStatus))
 	r.Method(http.MethodPost, "/images/build", g.Protect(authz.ImagesWrite, h.buildImage))

@@ -2159,6 +2159,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environments/{env}/images/scan": {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan an image for vulnerabilities
+         * @description Requires `images:write` (#48, ADR-0067); a writable environment. A job saves the image
+         *     and runs Trivy in a temporary container of the `nerdui` namespace (the scanner image is
+         *     pulled and its database downloaded on first use). The result is kept: the newest 10
+         *     scans of each image.
+         */
+        post: operations["scanImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environments/{env}/images/scan-all": {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan every image of a namespace
+         * @description Requires `images:write`. One job, once per image digest; goes on after failures.
+         */
+        post: operations["scanAllImages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environments/{env}/images/scans": {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Scans of the namespace's images, newest first
+         * @description Requires `images:read`. Without findings; filter by `image`.
+         */
+        get: operations["listImageScans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environments/{env}/images/scans/{id}": {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+                id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * A scan with its findings
+         * @description Requires `images:read`.
+         */
+        get: operations["getImageScan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environments/{env}/images/scans/{id}/export": {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+                id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a scan as CSV or JSON
+         * @description Requires `images:read`.
+         */
+        get: operations["exportImageScan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/images/pull": {
         parameters: {
             query?: {
@@ -4365,7 +4500,7 @@ export interface components {
          * @description stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23)
          * @enum {string}
          */
-        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop";
+        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop" | "images.scan";
         /** @description prune: what to remove; backup: directory on the host (default <data-dir>/backups) and how many archives to keep (default 7); volume.backup: the backup target, how many archives to keep (default 7) and whether containers using the volume are stopped meanwhile */
         ScheduleOptions: {
             containers?: boolean;
@@ -5401,6 +5536,46 @@ export interface components {
                 /** @description Name on the host */
                 name: string;
                 external?: boolean;
+            }[];
+        };
+        ImageScan: {
+            /** Format: int64 */
+            id: number;
+            namespace: string;
+            image: string;
+            /** @description The image's digest when it was scanned */
+            digest: string;
+            /** Format: date-time */
+            scannedAt: string;
+            /** @enum {string} */
+            status: "ok" | "failed";
+            error?: string;
+            /** @example trivy 0.76.2 */
+            scanner?: string;
+            user?: string;
+            counts: {
+                critical: number;
+                high: number;
+                medium: number;
+                low: number;
+                unknown: number;
+                /** @description Findings with a fixed version */
+                fixable: number;
+            };
+            /** @description Only in a single scan, most severe first */
+            findings?: {
+                /** @example CVE-2025-1234 */
+                id: string;
+                /** @enum {string} */
+                severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN";
+                package: string;
+                installed: string;
+                fixed?: string;
+                title?: string;
+                url?: string;
+                /** @description Where the package was found: the OS, or a lock file or binary */
+                target: string;
+                type?: string;
             }[];
         };
         Registry: {
@@ -9635,6 +9810,171 @@ export interface operations {
             403: components["responses"]["Error"];
             415: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    scanImage: {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Image name or digest */
+                    image: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: components["schemas"]["Job"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    scanAllImages: {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: components["schemas"]["Job"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listImageScans: {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+                image?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scans */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        scans: components["schemas"]["ImageScan"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getImageScan: {
+        parameters: {
+            query?: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageScan"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    exportImageScan: {
+        parameters: {
+            query: {
+                /** @description containerd namespace; defaults to the environment's default namespace */
+                namespace?: components["parameters"]["Namespace"];
+                format: "csv" | "json";
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The findings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/json": components["schemas"]["ImageScan"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     pullImage: {

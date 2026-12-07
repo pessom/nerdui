@@ -32,6 +32,8 @@ import (
 )
 
 type fakeRuntime struct {
+	scanReport runtime.ScanReport
+	scanErr    error
 	browser    runtime.RegistryBrowser
 	files      runtime.ContainerFiles
 	v          runtime.Versions
@@ -446,6 +448,16 @@ func (fr fakeRegistries) Logout(_ context.Context, server string) error {
 }
 
 type fakeImages struct{ f *fakeRuntime }
+
+func (fi fakeImages) Scan(_ context.Context, _, ref string, _ runtime.ScanOptions, out io.Writer) (runtime.ScanReport, error) {
+	_, _ = io.WriteString(out, "scanning "+ref+"\n")
+	if fi.f.scanErr != nil {
+		return runtime.ScanReport{}, fi.f.scanErr
+	}
+	rep := fi.f.scanReport
+	rep.Image, rep.Digest = ref, "sha256:"+ref
+	return rep, nil
+}
 
 func (fi fakeImages) History(_ context.Context, ns, name string) ([]runtime.HistoryEntry, error) {
 	fi.f.mu.Lock()

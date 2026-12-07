@@ -3,18 +3,24 @@
 
 import { Alert, Button, Group, Loader, Title, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconDownload, IconFileImport, IconHammer } from "@tabler/icons-react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { IconDownload, IconFileImport, IconHammer, IconShieldSearch } from "@tabler/icons-react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { notifications } from "@mantine/notifications";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { api, unwrap } from "../../../../api/client";
 import {
   envStatusQuery,
   imageUpdatesQuery,
   imagesQuery,
+  keys,
   updatesByRef,
   type Image,
 } from "../../../../api/queries";
 import { BuildImageDialog } from "../../../../features/images/BuildImageDialog";
+import { ScanDialog } from "../../../../features/scans/ScanDialog";
+import { ScansContext, latestScans, scansKey } from "../../../../features/scans/context";
+import { useJobsPanel } from "../../../../features/jobs/JobsContext";
 import { ImagesTable } from "../../../../features/images/ImagesTable";
 import { RemoveImagesDialog, TagDialog } from "../../../../features/images/ImageActions";
 import { ImageHistoryDialog } from "../../../../features/images/ImageHistoryDialog";
@@ -59,6 +65,38 @@ function ImagesPage() {
   const [tagging, setTagging] = useState<Image>();
   const [pushing, setPushing] = useState<Image>();
   const [removing, setRemoving] = useState<Image[]>([]);
+  const [scanning, setScanning] = useState<Image>();
+  // The newest scan of each image (#48); not for all namespaces at once.
+  const scanList = useQuery({
+    queryKey: scansKey(env, namespace),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/environments/{env}/images/scans", {
+          params: { path: { env }, query: { namespace } },
+        }),
+      ),
+    enabled: !all,
+    refetchInterval: 30_000,
+  });
+  const scans = useMemo(
+    () => ({ latest: latestScans(scanList.data?.scans ?? []), open: setScanning }),
+    [scanList.data],
+  );
+  const panel = useJobsPanel();
+  const queryClient = useQueryClient();
+  const scanAll = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/api/v1/environments/{env}/images/scan-all", {
+          params: { path: { env }, query: { namespace } },
+        }),
+      ),
+    onSuccess: async ({ job }) => {
+      await queryClient.invalidateQueries({ queryKey: keys.jobs });
+      panel.open(job.id);
+    },
+    onError: (e) => notifications.show({ color: "red", title: "Cannot scan", message: e.message }),
+  });
   const nerdctl = status.data?.runtime?.nerdctl;
   // Read-only mode (ADR-0011): the server would answer 503 nerdctl_incompatible.
   const readOnly = !!nerdctl && !nerdctl.compatible && !nerdctl.checkSkipped;
@@ -79,6 +117,25 @@ function ImagesPage() {
         </Group>
         <Group gap="sm">
           {updates.overview && <CheckUpdatesButton env={env} overview={updates.overview} />}
+          {write && !all && (
+            <Tooltip
+              label={
+                readOnly
+                  ? "Read-only mode: host nerdctl is incompatible"
+                  : "Scan every image of this namespace for vulnerabilities"
+              }
+            >
+              <Button
+                variant="default"
+                leftSection={<IconShieldSearch size={16} />}
+                loading={scanAll.isPending}
+                disabled={readOnly}
+                onClick={() => scanAll.mutate()}
+              >
+                Scan all
+              </Button>
+            </Tooltip>
+          )}
           {write && (
             <>
               <Tooltip label={createBlocked} disabled={!createBlocked}>
@@ -155,6 +212,12 @@ function ImagesPage() {
         onClose={() => setTagging(undefined)}
       />
       <RemoveImagesDialog env={env} images={removing} onClose={() => setRemoving([])} />
+      <ScanDialog
+        env={env}
+        image={scanning}
+        readOnly={readOnly ? "Read-only mode: host nerdctl is incompatible" : undefined}
+        onClose={() => setScanning(undefined)}
+      />
       {list.isPending && <Loader aria-label="Loading" />}
       {list.isError && (
         <Alert color="red" title="Cannot list images">
@@ -162,29 +225,32 @@ function ImagesPage() {
         </Alert>
       )}
       {list.data && (
-        <ImageUpdatesContext.Provider value={updates.byRef}>
-          <ImagesTable
-            images={list.data.images}
-            allNamespaces={all}
-            actions={{
-              history: setHistory,
-              tag: setTagging,
-              push: setPushing,
-              remove: setRemoving,
-              // One archive per namespace of the selection.
-              save: (imgs) => {
-                for (const [ns, group] of byNamespace(imgs)) {
-                  downloadImages(
-                    env,
-                    ns,
-                    group.map((i) => i.name),
-                  );
-                }
-              },
-              disabled: readOnly ? "Read-only mode: host nerdctl is incompatible" : undefined,
-            }}
-          />
-        </ImageUpdatesContext.Provider>
+        <ScansContext.Provider value={all ? undefined : scans}>
+          <ImageUpdatesContext.Provider value={updates.byRef}>
+            <ImagesTable
+              images={list.data.images}
+              allNamespaces={all}
+              actions={{
+                history: setHistory,
+                scans: all ? undefined : setScanning,
+                tag: setTagging,
+                push: setPushing,
+                remove: setRemoving,
+                // One archive per namespace of the selection.
+                save: (imgs) => {
+                  for (const [ns, group] of byNamespace(imgs)) {
+                    downloadImages(
+                      env,
+                      ns,
+                      group.map((i) => i.name),
+                    );
+                  }
+                },
+                disabled: readOnly ? "Read-only mode: host nerdctl is incompatible" : undefined,
+              }}
+            />
+          </ImageUpdatesContext.Provider>
+        </ScansContext.Provider>
       )}
     </>
   );

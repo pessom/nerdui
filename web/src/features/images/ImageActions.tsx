@@ -20,6 +20,7 @@ import {
   IconDots,
   IconFileExport,
   IconHistory,
+  IconShieldSearch,
   IconTag,
   IconTrash,
   IconUpload,
@@ -34,6 +35,8 @@ import { displayName } from "./format";
 
 export interface ImageActionHandlers {
   history: (img: Image) => void;
+  /** Opens the vulnerability scans of an image (#48). */
+  scans?: (img: Image) => void;
   tag: (img: Image) => void;
   push: (img: Image) => void;
   remove: (imgs: Image[]) => void;
@@ -64,6 +67,14 @@ export function ImageRowActions({
         <Menu.Item leftSection={<IconHistory size={16} />} onClick={() => actions.history(image)}>
           History
         </Menu.Item>
+        {actions.scans && image.name && (
+          <Menu.Item
+            leftSection={<IconShieldSearch size={16} />}
+            onClick={() => actions.scans?.(image)}
+          >
+            Vulnerabilities
+          </Menu.Item>
+        )}
         {write && (
           <>
             <Menu.Item

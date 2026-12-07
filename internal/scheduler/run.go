@@ -224,6 +224,21 @@ func (s *Service) startJob(ctx context.Context, r db.Schedule, user string, wrap
 			}
 			return err
 		}))
+	case KindImagesScan:
+		env, ok := s.Environments.Get(r.Environment)
+		if !ok {
+			return jobs.Job{}, fmt.Errorf("%w: environment %q is gone", errdefs.ErrFailedPrecondition, r.Environment)
+		}
+		if s.Scans == nil {
+			return jobs.Job{}, fmt.Errorf("%w: image scans are not available", errdefs.ErrNotImplemented)
+		}
+		sc, ns := s.Scans, r.Namespace
+		spec.Kind, spec.Title = "images.scan", "Scan the images of "+ns+" ("+label+")"
+		spec.Resource = fmt.Sprintf("env/%s/ns/%s/image-scan", env.ID, ns)
+		spec.Action = string(authz.ImagesWrite)
+		return s.Jobs.Start(spec, wrap(func(ctx context.Context, out *jobs.Output) error {
+			return sc.ScanAll(ctx, env, ns, User, out)
+		}))
 	case KindImageUpdates:
 		env, ok := s.Environments.Get(r.Environment)
 		if !ok {

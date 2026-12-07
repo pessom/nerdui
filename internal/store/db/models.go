@@ -130,6 +130,25 @@ type GitStack struct {
 	RemoteHash    string
 }
 
+type ImageScan struct {
+	ID        int64
+	Namespace string
+	Image     string
+	Digest    string
+	ScannedAt int64
+	Status    string
+	Error     string
+	Scanner   string
+	Critical  int64
+	High      int64
+	Medium    int64
+	Low       int64
+	Unknown   int64
+	Fixable   int64
+	Findings  []byte
+	User      string
+}
+
 type ImageUpdate struct {
 	Environment  string
 	Ref          string

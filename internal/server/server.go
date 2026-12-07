@@ -36,6 +36,7 @@ import (
 	"github.com/pessom/nerdui/internal/notify"
 	"github.com/pessom/nerdui/internal/proxy"
 	"github.com/pessom/nerdui/internal/runtime"
+	"github.com/pessom/nerdui/internal/scans"
 	"github.com/pessom/nerdui/internal/scheduler"
 	"github.com/pessom/nerdui/internal/stacks"
 	"github.com/pessom/nerdui/internal/templates"
@@ -78,6 +79,8 @@ type Config struct {
 	DisableExec bool
 	// HostShell turns on the shell on the host (#67, ADR-0065).
 	HostShell bool
+	// Scans scans images for vulnerabilities (#48, ADR-0067); nil disables it.
+	Scans *scans.Service
 	// Settings stores per-environment settings (#176); nil disables them.
 	Settings api.Settings
 	// Stacks finds compose stacks (#24); nil disables them.
@@ -169,7 +172,7 @@ func New(cfg Config) http.Handler {
 	}))
 	handler := &api.Handler{
 		Envs: cfg.Environments, Jobs: cfg.Jobs, EventHistory: cfg.EventHistory,
-		ExecDisabled: cfg.DisableExec, HostShell: cfg.HostShell, Settings: cfg.Settings, Stacks: cfg.Stacks, GitStacks: cfg.GitStacks, Webhooks: cfg.Webhooks,
+		ExecDisabled: cfg.DisableExec, HostShell: cfg.HostShell, Scans: cfg.Scans, Settings: cfg.Settings, Stacks: cfg.Stacks, GitStacks: cfg.GitStacks, Webhooks: cfg.Webhooks,
 		ImageUpdates: cfg.ImageUpdates, AutoUpdates: cfg.AutoUpdates, Logger: cfg.Logger,
 		Notifications: cfg.Notifications, Notifier: cfg.Notifier, Audit: auditLog,
 		Backup: cfg.Backup, Schedules: cfg.Schedules, Variables: cfg.Variables,

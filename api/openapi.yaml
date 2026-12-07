@@ -2601,6 +2601,131 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/images/scan:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - $ref: "#/components/parameters/Namespace"
+    post:
+      tags: [images]
+      operationId: scanImage
+      summary: Scan an image for vulnerabilities
+      description: |
+        Requires `images:write` (#48, ADR-0067); a writable environment. A job saves the image
+        and runs Trivy in a temporary container of the `nerdui` namespace (the scanner image is
+        pulled and its database downloaded on first use). The result is kept: the newest 10
+        scans of each image.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, description: "Image name or digest" }
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/images/scan-all:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - $ref: "#/components/parameters/Namespace"
+    post:
+      tags: [images]
+      operationId: scanAllImages
+      summary: Scan every image of a namespace
+      description: Requires `images:write`. One job, once per image digest; goes on after failures.
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/images/scans:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - $ref: "#/components/parameters/Namespace"
+    get:
+      tags: [images]
+      operationId: listImageScans
+      summary: Scans of the namespace's images, newest first
+      description: Requires `images:read`. Without findings; filter by `image`.
+      parameters:
+        - { name: image, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Scans
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scans]
+                properties:
+                  scans: { type: array, items: { $ref: "#/components/schemas/ImageScan" } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/images/scans/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - $ref: "#/components/parameters/Namespace"
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      tags: [images]
+      operationId: getImageScan
+      summary: A scan with its findings
+      description: Requires `images:read`.
+      responses:
+        "200":
+          description: Scan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImageScan" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/images/scans/{id}/export:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - $ref: "#/components/parameters/Namespace"
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      tags: [images]
+      operationId: exportImageScan
+      summary: Download a scan as CSV or JSON
+      description: Requires `images:read`.
+      parameters:
+        - { name: format, in: query, required: true, schema: { type: string, enum: [csv, json] } }
+      responses:
+        "200":
+          description: The findings
+          content:
+            text/csv:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: "#/components/schemas/ImageScan" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/images/pull:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -5467,7 +5592,7 @@ components:
     ScheduleKind:
       type: string
       enum: [prune, backup, stack.redeploy, stack.restart, container.redeploy, container.restart, image-updates.check, volume.backup,
-        stack.start, stack.stop, container.start, container.stop]
+        stack.start, stack.stop, container.start, container.stop, images.scan]
       description: "stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23)"
     ScheduleOptions:
       type: object
@@ -6463,6 +6588,45 @@ components:
               key: { type: string }
               name: { type: string, description: Name on the host }
               external: { type: boolean }
+    ImageScan:
+      type: object
+      required: [id, namespace, image, digest, scannedAt, status, counts]
+      properties:
+        id: { type: integer, format: int64 }
+        namespace: { type: string }
+        image: { type: string }
+        digest: { type: string, description: The image's digest when it was scanned }
+        scannedAt: { type: string, format: date-time }
+        status: { type: string, enum: [ok, failed] }
+        error: { type: string }
+        scanner: { type: string, examples: ["trivy 0.76.2"] }
+        user: { type: string }
+        counts:
+          type: object
+          required: [critical, high, medium, low, unknown, fixable]
+          properties:
+            critical: { type: integer }
+            high: { type: integer }
+            medium: { type: integer }
+            low: { type: integer }
+            unknown: { type: integer }
+            fixable: { type: integer, description: Findings with a fixed version }
+        findings:
+          type: array
+          description: Only in a single scan, most severe first
+          items:
+            type: object
+            required: [id, severity, package, installed, target]
+            properties:
+              id: { type: string, examples: [CVE-2025-1234] }
+              severity: { type: string, enum: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }
+              package: { type: string }
+              installed: { type: string }
+              fixed: { type: string }
+              title: { type: string }
+              url: { type: string }
+              target: { type: string, description: "Where the package was found: the OS, or a lock file or binary" }
+              type: { type: string }
     Registry:
       type: object
       required: [server]

@@ -22,6 +22,7 @@ export const kindLabels: Record<ScheduleKind, string> = {
   "container.stop": "Stop container",
   "image-updates.check": "Image update check",
   "volume.backup": "Backup of a volume",
+  "images.scan": "Scan images for vulnerabilities",
 };
 
 /** Kinds that run on a stack or container named in target. */
@@ -54,7 +55,12 @@ export const scheduleKey = (s: Schedule) => `${s.environment ?? ""}/${s.id}`;
 
 /** Kinds that run in a namespace. */
 export function needsNamespace(kind: ScheduleKind): boolean {
-  return kind === "prune" || kind === "volume.backup" || targetKinds.includes(kind);
+  return (
+    kind === "prune" ||
+    kind === "volume.backup" ||
+    kind === "images.scan" ||
+    targetKinds.includes(kind)
+  );
 }
 
 const presets: Record<string, string> = {
@@ -96,6 +102,8 @@ export function describeTask(s: Schedule): string {
       return `to ${s.options.directory ?? ""}, keep ${s.options.keep ?? 0}`;
     case "image-updates.check":
       return s.environment ?? "";
+    case "images.scan":
+      return `all images in ${where}`;
     case "volume.backup":
       return `${s.target ?? ""} in ${where}, keep ${s.options.keep ?? 0}${s.options.stopContainers ? ", containers stopped" : ""}`;
     default:

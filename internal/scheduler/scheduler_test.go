@@ -278,6 +278,23 @@ func TestStartStopRuns(t *testing.T) {
 	}
 }
 
+// Scanning the images of a namespace on a schedule (#48): a namespace, no target.
+func TestImagesScanSchedule(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	if _, err := h.s.Create(ctx, Input{Name: "scan", Kind: KindImagesScan, Environment: "local", Cron: "@weekly"}, ""); err == nil {
+		t.Error("a scan without a namespace was accepted")
+	}
+	s, err := h.s.Create(ctx, Input{Name: "scan", Kind: KindImagesScan, Environment: "local", Namespace: "default", Target: "x", Cron: "@weekly"}, "")
+	if err != nil || s.Target != "" {
+		t.Fatalf("create = %+v, %v", s, err)
+	}
+	// Without a scanner the run fails clearly.
+	if _, err := h.s.RunNow(ctx, s.ID, ""); err == nil || !strings.Contains(err.Error(), "not available") {
+		t.Errorf("run without a scanner: %v", err)
+	}
+}
+
 func TestScheduledBackups(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
