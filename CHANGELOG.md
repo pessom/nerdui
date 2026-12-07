@@ -7,6 +7,45 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+Third stable release: several hosts, roles and safer updates. It contains everything from the
+0.3 pre-releases below, with no changes since 0.3.0-rc.1:
+
+- remote environments: other hosts run `nerdui agent` and are managed from one server, with
+  their schedules, webhooks, Git credentials, alerts and backups;
+- roles: built-in (`admin`, `editor`, `operator`, `viewer`) and custom;
+- safe automatic updates: scan before updating, roll back unhealthy containers;
+- vulnerability scans of images with Trivy, on demand or on a schedule;
+- building images with BuildKit; browsing registries: search, tags, pull, retag and delete;
+- files inside containers, a root shell on the host (off by default), metrics for Prometheus,
+  scheduled start and stop of containers and stacks;
+- a stack dependency graph, a network topology view, `<All namespaces>` on the lists, about
+  160 more built-in templates, including AI and LLM applications.
+
+### Known limitations
+
+- Rootless containerd is not supported.
+- The container image is experimental (#145); install the binary with systemd.
+- On Linux 7 with AppArmor (Ubuntu 26.04), images that signal their own processes hang or fail
+  until the fixed `nerdctl-default` profile is in force: see "AppArmor on Linux 7" in
+  docs/deployment.md.
+- Single sign-on with Google or Microsoft Entra ID directly does not sign users in yet: their
+  usernames contain `@`, which nerdui usernames cannot. Put dex or Authentik in front.
+- Building images needs `buildctl` and a running `buildkitd` on the host.
+
+### Upgrade notes
+
+- From 0.2.0: database migrations 22 to 25 (roles, environments, schedule kinds, image scans)
+  are applied on start, with a backup. Existing users keep the `admin` role; new users get
+  `viewer` unless another role is chosen.
+- Server and agents must run the same major.minor version.
+- Settings of nerdui itself (notifications, sign-in security, single sign-on, backups of
+  nerdui) are on the Server settings page.
+- The built-in MariaDB template is replaced by Percona Server for MySQL; stacks deployed from
+  it keep running unchanged.
+- From a 0.3 pre-release: no migration since 0.3.0-rc.1.
+
 ## [0.3.0-rc.1] - 2026-12-07
 
 First release candidate of 0.3: no more features are planned for 0.3.0. Highlights:
@@ -819,7 +858,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0-rc.1...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/pessom/nerdui/compare/v0.3.0-rc.1...v0.3.0
 [0.3.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.6...v0.3.0-rc.1
 [0.3.0-alpha.6]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.5...v0.3.0-alpha.6
 [0.3.0-alpha.5]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.4...v0.3.0-alpha.5
