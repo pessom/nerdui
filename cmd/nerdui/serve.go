@@ -34,6 +34,7 @@ import (
 	"github.com/pessom/nerdui/internal/notify"
 	"github.com/pessom/nerdui/internal/proxy"
 	"github.com/pessom/nerdui/internal/runtime"
+	"github.com/pessom/nerdui/internal/scans"
 	"github.com/pessom/nerdui/internal/scheduler"
 	"github.com/pessom/nerdui/internal/secretbox"
 	"github.com/pessom/nerdui/internal/server"
@@ -290,9 +291,14 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 		Store: st, DataDir: cfg.DataDir, StacksDir: cfg.EffectiveStacksDir(), KeyFile: cfg.EffectiveSecretKeyFile(),
 	}
 	volumeBackups := &volbackup.Service{Store: st.Write(), Box: box}
+	// Vulnerability scans of images (#48, ADR-0067); archives are written next to the data.
+	imageScans := &scans.Service{
+		Store: st.Write(), Jobs: jobManager, TmpDir: filepath.Join(cfg.DataDir, "scans"),
+		Image: cfg.ScannerImage, Logger: logger,
+	}
 	schedules := &scheduler.Service{
 		Store: st.Write(), Jobs: jobManager, Environments: envs, Actions: incoming, Backup: backupSource,
-		Volumes:     volumeBackups,
+		Volumes: volumeBackups, Scans: imageScans,
 		CheckImages: imageUpdates.CheckAndUpdate, Logger: logger,
 	}
 	volumeBackups.InUse = schedules.TargetUsers
@@ -348,7 +354,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			HostMetrics:   hostMetrics,
 			Auth:          authSvc, Environments: envs, UI: ui, Jobs: jobManager, TrustedProxies: trusted,
 			ACME:         acmeCerts,
-			EventHistory: eventHistory, DisableExec: cfg.DisableExec, HostShell: cfg.EnableHostShell, Settings: st.Write(),
+			EventHistory: eventHistory, DisableExec: cfg.DisableExec, HostShell: cfg.EnableHostShell, Scans: imageScans, Settings: st.Write(),
 			Stacks:        stackService,
 			GitStacks:     gitStacks,
 			BuildDir:      filepath.Join(cfg.DataDir, "builds"),

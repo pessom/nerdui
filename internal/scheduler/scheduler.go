@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -41,11 +42,13 @@ const (
 	KindStackStop      = "stack.stop"
 	KindContainerStart = "container.start"
 	KindContainerStop  = "container.stop"
+	// KindImagesScan scans the images of a namespace for vulnerabilities (#48, ADR-0067).
+	KindImagesScan = "images.scan"
 )
 
 // Kinds lists every kind.
 var Kinds = []string{KindPrune, KindBackup, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup,
-	KindStackStart, KindStackStop, KindContainerStart, KindContainerStop}
+	KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan}
 
 // Run statuses.
 const (
@@ -171,6 +174,11 @@ type Environments interface {
 // ImageChecker checks an environment's images for updates; the updates package implements it.
 type ImageChecker func(ctx context.Context, env *environment.Environment) error
 
+// ImageScanner scans the images of a namespace; *scans.Service implements it.
+type ImageScanner interface {
+	ScanAll(ctx context.Context, env *environment.Environment, ns, user string, out io.Writer) error
+}
+
 // ActionStarter restarts or redeploys stacks and containers; *webhooks.Service implements it.
 type ActionStarter interface {
 	StartAction(ctx context.Context, a webhooks.Action) (jobs.Job, error)
@@ -184,6 +192,7 @@ type Service struct {
 	Actions      ActionStarter      // nil: stack and container kinds fail
 	Backup       *backup.Source     // nil: backups fail
 	Volumes      *volbackup.Service // nil: volume backups fail
+	Scans        ImageScanner       // nil: image scans fail
 	CheckImages  ImageChecker       // nil: image checks fail
 	Logger       *slog.Logger
 	Location     *time.Location // of cron expressions; nil is the server's local zone
@@ -273,7 +282,7 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 	o := in.Options
 	switch in.Kind {
 	case KindPrune, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup,
-		KindStackStart, KindStackStop, KindContainerStart, KindContainerStop:
+		KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan:
 		if _, ok := s.Environments.Get(in.Environment); !ok {
 			return "", bad("unknown environment %q", in.Environment)
 		}
@@ -283,6 +292,11 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 		return "", bad("kind must be one of %s", strings.Join(Kinds, ", "))
 	}
 	switch in.Kind {
+	case KindImagesScan:
+		if in.Namespace == "" {
+			return "", bad("namespace is required")
+		}
+		in.Target, in.Options = "", Options{}
 	case KindPrune:
 		if in.Namespace == "" {
 			return "", bad("namespace is required")

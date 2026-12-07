@@ -47,6 +47,8 @@ type Image struct {
 type Images interface {
 	// List returns the images of a namespace sorted by name.
 	List(ctx context.Context, namespace string) ([]Image, error)
+	// Scan scans an image (by name or digest) for vulnerabilities with Trivy (#48, ADR-0067).
+	Scan(ctx context.Context, namespace, ref string, opts ScanOptions, out io.Writer) (ScanReport, error)
 	// Pull pulls an image, writing terminal progress to out (#43).
 	Pull(ctx context.Context, namespace, ref string, opts PullOptions, out io.Writer) error
 	// Tag adds target as a reference to source (#44).

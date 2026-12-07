@@ -81,6 +81,9 @@ type Config struct {
 	AuditRetention time.Duration
 	// DisableExec turns off the web terminal into containers (#15, ADR-0022).
 	DisableExec bool
+	// ScannerImage is the Trivy image of vulnerability scans (#48, ADR-0067); empty means the
+	// pinned default.
+	ScannerImage string
 	// EnableHostShell lets users with host:exec open a root shell on this host (#67,
 	// ADR-0065). Off by default.
 	EnableHostShell bool

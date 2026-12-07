@@ -48,6 +48,7 @@ import { useCan } from "../../lib/permissions";
 import { formatBytes } from "../system/info";
 import { displayName, matchesUsage, searchText, shortID, type UsageFilter } from "./format";
 import { ImageRowActions, type ImageActionHandlers } from "./ImageActions";
+import { ScanBadgeFor } from "../scans/ScanBadge";
 
 const features = tableFeatures({
   columnVisibilityFeature,
@@ -68,6 +69,7 @@ const hideable = [
   { id: "platforms", label: "Platforms" },
   { id: "size", label: "Size" },
   { id: "createdAt", label: "Created" },
+  { id: "vulnerabilities", label: "Vulnerabilities" },
 ];
 
 const columns = col.columns([
@@ -159,6 +161,12 @@ const columns = col.columns([
     sortFn: "datetime",
     sortDescFirst: true,
     cell: ({ getValue }) => <Time value={getValue()} c="dimmed" />,
+  }),
+  // The newest vulnerability scan (#48), from the surrounding ScansContext.
+  col.display({
+    id: "vulnerabilities",
+    header: "Vulnerabilities",
+    cell: ({ row }) => <ScanBadgeFor image={row.original} />,
   }),
 ]);
 
