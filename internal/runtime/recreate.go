@@ -106,24 +106,18 @@ func (cc clientContainers) Recreate(ctx context.Context, namespace, ref string, 
 	newID, err := cc.Create(ctx, namespace, spec, cur.Running, out)
 	if err != nil {
 		_, _ = fmt.Fprintf(out, "\r\n\x1b[1;31mRecreating failed: %v\x1b[0m\r\n\x1b[1mRestoring the previous container\x1b[0m\r\n", err)
-		if newID != "" {
-			_ = cc.Do(bg, namespace, newID, ActionRemove, ActionOptions{Force: true})
-		}
-		if rerr := cc.rename(namespaces.WithNamespace(bg, namespace), cl, oldID, spec.Name, gopts); rerr != nil {
+		if rerr := cc.restorePrevious(bg, namespace, cl, newID, oldID, spec.Name, gopts, cur.Running, out); rerr != nil {
 			return "", fmt.Errorf("%w; restoring the name failed too (%w): the previous container is %s", err, rerr, parked)
 		}
-		cc.restart(bg, namespace, oldID, cur.Running, out)
 		return "", fmt.Errorf("%w (the previous container was restored)", err)
 	}
 
 	if opts.Verify != nil && cur.Running {
 		if verr := opts.Verify(ctx, newID, out); verr != nil {
 			_, _ = fmt.Fprintf(out, "\r\n\x1b[1;31m%v\x1b[0m\r\n\x1b[1mRolling back to the previous container\x1b[0m\r\n", verr)
-			_ = cc.Do(bg, namespace, newID, ActionRemove, ActionOptions{Force: true})
-			if rerr := cc.rename(namespaces.WithNamespace(bg, namespace), cl, oldID, spec.Name, gopts); rerr != nil {
+			if rerr := cc.restorePrevious(bg, namespace, cl, newID, oldID, spec.Name, gopts, cur.Running, out); rerr != nil {
 				return "", fmt.Errorf("%w; restoring the name failed too (%w): the previous container is %s", verr, rerr, parked)
 			}
-			cc.restart(bg, namespace, oldID, cur.Running, out)
 			return "", fmt.Errorf("%w (rolled back to the previous container)", verr)
 		}
 	}
@@ -132,6 +126,40 @@ func (cc clientContainers) Recreate(ctx context.Context, namespace, ref string, 
 		_, _ = fmt.Fprintf(out, "Could not remove %s (%s): %v\r\n", parked, oldID[:12], err)
 	}
 	return newID, nil
+}
+
+// restoreWait bounds how long restorePrevious waits for nerdctl to release the name.
+var restoreWait = 20 * time.Second
+
+// restorePrevious removes the new container of a failed recreate (when there is one), gives
+// the previous container its name back and starts it when it ran. nerdctl may finish removing a
+// container in the background and keep its name taken for a while (#55): the rename is retried
+// until restoreWait.
+func (cc clientContainers) restorePrevious(ctx context.Context, namespace string, cl *containerd.Client, newID, oldID, name string,
+	gopts types.GlobalCommandOptions, running bool, out io.Writer) error {
+	if newID != "" {
+		if err := cc.Do(ctx, namespace, newID, ActionRemove, ActionOptions{Force: true}); err != nil && !errdefs.IsNotFound(err) {
+			_, _ = fmt.Fprintf(out, "Removing the new container: %v\r\n", err)
+		}
+	}
+	nctx := namespaces.WithNamespace(ctx, namespace)
+	deadline := time.Now().Add(restoreWait)
+	for {
+		err := cc.rename(nctx, cl, oldID, name, gopts)
+		if err == nil {
+			break
+		}
+		if !time.Now().Before(deadline) || !strings.Contains(err.Error(), "already used") {
+			return err
+		}
+		if newID != "" {
+			// Removing again is a no-op once it is gone, and finishes a removal that timed out.
+			_ = cc.Do(ctx, namespace, newID, ActionRemove, ActionOptions{Force: true})
+		}
+		time.Sleep(time.Second)
+	}
+	cc.restart(ctx, namespace, oldID, running, out)
+	return nil
 }
 
 // removeParked removes the previous container of a recreate. Something may have started it
