@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	filippo.io/age v1.3.2
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	github.com/compose-spec/compose-go/v2 v2.17.0
 	github.com/containerd/cgroups/v3 v3.1.3
 	github.com/containerd/console v1.0.5
