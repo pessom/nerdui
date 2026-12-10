@@ -22,6 +22,7 @@ import (
 	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
+	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/scheduler"
@@ -117,6 +118,7 @@ func newTestServer(t *testing.T, cfg Config) *httptest.Server {
 	if cfg.Agents != nil {
 		cfg.Agents.Store, cfg.Agents.Logger = st.Write(), logger
 		cfg.EnvStore = st.Write()
+		cfg.EnvGroups = &envgroups.Service{Store: st}
 	}
 	if cfg.Environments == nil {
 		cfg.Environments = withRuntime(fakeRuntime{}).Environments
@@ -399,6 +401,12 @@ func TestRouteAuthorization(t *testing.T) {
 		"PATCH /api/v1/environments/{env}/":                                     "environments:write",
 		"DELETE /api/v1/environments/{env}/":                                    "environments:write",
 		"POST /api/v1/environments/{env}/enrolment":                             "environments:write",
+		"PUT /api/v1/environments/{env}/tags":                                   "environments:write",
+		"GET /api/v1/environment-groups":                                        "system:read",
+		"POST /api/v1/environment-groups":                                       "environments:write",
+		"GET /api/v1/environment-groups/{id}":                                   "system:read",
+		"PUT /api/v1/environment-groups/{id}":                                   "environments:write",
+		"DELETE /api/v1/environment-groups/{id}":                                "environments:write",
 		"POST /api/v1/environments":                                             "environments:write",
 		"GET /api/v1/environments/{env}/info":                                   "system:read",
 		"GET /api/v1/environments/{env}/namespaces":                             "namespaces:read",

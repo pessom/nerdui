@@ -79,6 +79,32 @@ type Environment struct {
 	CreatedAt        int64
 }
 
+type EnvironmentGroup struct {
+	ID          int64
+	Name        string
+	Description string
+	Kind        string
+	MatchAll    int64
+	CreatedBy   string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type EnvironmentGroupMember struct {
+	GroupID       int64
+	EnvironmentID string
+}
+
+type EnvironmentGroupTag struct {
+	GroupID int64
+	Tag     string
+}
+
+type EnvironmentTag struct {
+	EnvironmentID string
+	Tag           string
+}
+
 type Event struct {
 	ID          int64
 	Environment string

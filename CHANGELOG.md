@@ -7,6 +7,17 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Added
+
+- Environment tags and groups (#103, ADR-0069): tag environments, the local one too, on the
+  Environments page, and group them on its new Groups tab, by tags (any or all of them) or by
+  choosing environments. Each group lists its members now; hosts tagged later join at once.
+  `PUT /api/v1/environments/<env>/tags`, `/api/v1/environment-groups`.
+
+### Upgrade notes
+
+- Database migration 26 (environment tags and groups) is applied on start, with a backup.
+
 ## [0.3.0] - 2026-12-07
 
 Third stable release: several hosts, roles and safer updates. It contains everything from the
