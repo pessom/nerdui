@@ -113,6 +113,7 @@ func (h *Handler) forwardTo(w http.ResponseWriter, r *http.Request, e *environme
 		return
 	}
 	s, _ := auth.SubjectFromRequest(r)
+	h.setHostExec(r)
 	h.Agents.Forward(w, r, e.ID, strconv.FormatInt(s.UserID, 10), s.Username)
 }
 
@@ -196,6 +197,21 @@ func (h *Handler) ForwardHook(next http.HandlerFunc) http.HandlerFunc {
 			httpjson.WriteError(w, http.StatusServiceUnavailable, httpjson.CodeUnavailable, "the host of this webhook is offline")
 			return
 		}
+		h.setHostExec(r)
 		h.Agents.Forward(w, r, e.ID, "", "")
 	}
+}
+
+// setHostExec tells the agent whether the caller may run commands on the host, replacing what
+// the client sent.
+func (h *Handler) setHostExec(r *http.Request) {
+	r.Header.Del(agent.HeaderHostExec)
+	if h.mayExecOnHost(r) {
+		r.Header.Set(agent.HeaderHostExec, "1")
+	}
+}
+
+// mayExecOnHost reports whether the caller has host:exec (see Handler.HostExecAllowed).
+func (h *Handler) mayExecOnHost(r *http.Request) bool {
+	return h.HostExecAllowed != nil && h.HostExecAllowed(r)
 }

@@ -162,4 +162,71 @@ describe("schedules page", () => {
     );
     confirm.mockRestore();
   });
+  it("schedules a script on the host and shows the saved output of its runs (#105)", async () => {
+    const script: Schedule = {
+      ...prune,
+      id: 3,
+      name: "Disk report",
+      kind: "host.script",
+      namespace: undefined,
+      target: "df -h /\necho done",
+      options: { timeout: 600 },
+    };
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/schedules": () => json(200, { schedules: [script] }),
+      "GET /api/v1/environments": () =>
+        json(200, { environments: [{ id: "local", name: "Local", kind: "local" }] }),
+      "GET /api/v1/environments/local/stacks": () =>
+        json(200, { namespace: "default", stacks: [] }),
+      "GET /api/v1/schedules/3/runs": () =>
+        json(200, {
+          runs: [
+            {
+              id: 9,
+              trigger: "schedule",
+              startedAt: "2027-03-01T03:00:00Z",
+              status: "succeeded",
+              output: "/dev/sda1 50G\ndone\n",
+            },
+          ],
+        }),
+      "POST /api/v1/schedules": (c) => json(201, { ...script, ...(c.body as object), id: 4 }),
+      "GET /api/v1/jobs": () => json(200, { jobs: [] }),
+    });
+    renderApp("/schedules");
+    const table = await screen.findByRole("table", { name: "Schedules" });
+    expect(within(table).getByText("df -h / on local")).toBeInTheDocument();
+
+    fireEvent.click(within(table).getByRole("button", { name: "Actions for Disk report" }));
+    const menu = await screen.findByRole("menu", { hidden: true });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "History", hidden: true }));
+    const runs = await screen.findByRole("dialog", { name: "Runs of Disk report" });
+    fireEvent.click(await within(runs).findByRole("button", { name: "Log" }));
+    expect(within(runs).getByLabelText("Saved output")).toHaveTextContent("/dev/sda1 50G");
+    fireEvent.keyDown(runs, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Runs of Disk report" })).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "New schedule" }));
+    const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+    fireEvent.change(within(dialog).getByLabelText(/^Name\W*$/), { target: { value: "Uptime" } });
+    fireEvent.click(within(dialog).getByLabelText("Task", { selector: "input" }));
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Script on the host", hidden: true }),
+    );
+    fireEvent.change(await within(dialog).findByLabelText(/^Script/), {
+      target: { value: "uptime" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+        name: "Uptime",
+        kind: "host.script",
+        environment: "local",
+        target: "uptime",
+      }),
+    );
+  });
 });

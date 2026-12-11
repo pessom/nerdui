@@ -423,6 +423,7 @@ func (h *Handler) forwardJob(w http.ResponseWriter, r *http.Request, g *authz.Gu
 		return false
 	}
 	s, _ := auth.SubjectFromRequest(r)
+	h.setHostExec(r)
 	h.Agents.Forward(w, r, env, strconv.FormatInt(s.UserID, 10), s.Username)
 	return true
 }

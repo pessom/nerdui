@@ -8,16 +8,20 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/containerd/errdefs"
 
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
+	"github.com/pessom/nerdui/internal/hostshell"
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/store"
@@ -139,25 +143,29 @@ func (s *Service) start(ctx context.Context, r db.Schedule, trigger, user string
 		s.end(r.ID)
 		return jobs.Job{}, fmt.Errorf("record the run: %w", err)
 	}
-	finish := func(err error) {
+	finish := func(err error, out *jobs.Output) {
 		// The work is done: a run recorded as finished can be started again at once.
 		s.end(r.ID)
 		status, msg := StatusSucceeded, ""
 		if err != nil {
 			status, msg = StatusFailed, err.Error()
 		}
-		_ = s.Store.FinishScheduleRun(bg, db.FinishScheduleRunParams{ID: runID, FinishedAt: s.now().UnixMilli(), Status: status, Message: msg})
+		output := ""
+		if out != nil {
+			output = tail(out.String(), MaxRunOutput)
+		}
+		_ = s.Store.FinishScheduleRun(bg, db.FinishScheduleRunParams{ID: runID, FinishedAt: s.now().UnixMilli(), Status: status, Message: msg, Output: output})
 		setLast(status, msg)
 	}
 	job, err := s.startJob(ctx, r, user, func(fn jobs.Func) jobs.Func {
 		return func(ctx context.Context, out *jobs.Output) error {
 			err := fn(ctx, out)
-			finish(err)
+			finish(err, out)
 			return err
 		}
 	})
 	if err != nil {
-		finish(err)
+		finish(err, nil)
 		return jobs.Job{}, err
 	}
 	_ = s.Store.SetScheduleRunJob(bg, db.SetScheduleRunJobParams{ID: runID, JobID: job.ID})
@@ -253,6 +261,23 @@ func (s *Service) startJob(ctx context.Context, r db.Schedule, user string, wrap
 		spec.Action = string(authz.ImagesRead)
 		return s.Jobs.Start(spec, wrap(func(ctx context.Context, _ *jobs.Output) error {
 			return check(ctx, env)
+		}))
+	case KindHostScript:
+		if _, ok := s.Environments.Get(r.Environment); !ok {
+			return jobs.Job{}, fmt.Errorf("%w: environment %q is gone", errdefs.ErrFailedPrecondition, r.Environment)
+		}
+		if !s.HostScripts {
+			return jobs.Job{}, fmt.Errorf("%w: scripts on the host are off (--enable-host-shell)", errdefs.ErrFailedPrecondition)
+		}
+		script, timeout := r.Target, time.Duration(v.Options.Timeout)*time.Second
+		if timeout <= 0 {
+			timeout = DefaultScriptTimeout * time.Second
+		}
+		spec.Kind, spec.Title = "host.script", "Run a script on the host ("+label+")"
+		spec.Resource = fmt.Sprintf("env/%s/schedule/%d", r.Environment, r.ID)
+		spec.Action = string(authz.HostExec)
+		return s.Jobs.Start(spec, wrap(func(ctx context.Context, out *jobs.Output) error {
+			return RunHostScript(ctx, s.runScript(), script, timeout, out)
 		}))
 	case KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart,
 		KindStackStart, KindStackStop, KindContainerStart, KindContainerStop:
@@ -357,4 +382,45 @@ func WriteBackup(ctx context.Context, src backup.Source, password, dir string, k
 		old = old[1:]
 	}
 	return file, nil
+}
+
+func (s *Service) runScript() func(context.Context, string, io.Writer) (int, error) {
+	if s.RunScript != nil {
+		return s.RunScript
+	}
+	return hostshell.RunScript
+}
+
+// RunHostScript runs a script with a timeout and reports a non-zero exit code as an error;
+// the exit code is the job's result.
+func RunHostScript(ctx context.Context, run func(context.Context, string, io.Writer) (int, error), script string,
+	timeout time.Duration, out *jobs.Output) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	code, err := run(ctx, script, out)
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("the script did not finish within %s and was stopped", timeout)
+	case err != nil:
+		return err
+	}
+	out.SetResult("exitCode", strconv.Itoa(code))
+	if code != 0 {
+		return fmt.Errorf("the script exited with code %d", code)
+	}
+	return nil
+}
+
+// tail returns the end of s, at most n bytes, starting at a whole UTF-8 character.
+func tail(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[len(s)-n:]
+	for i := 0; i < len(s) && i < utf8.UTFMax; i++ {
+		if utf8.RuneStart(s[i]) {
+			return s[i:]
+		}
+	}
+	return s
 }

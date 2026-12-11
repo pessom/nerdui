@@ -348,3 +348,84 @@ func TestMigrateImageChecks(t *testing.T) {
 		t.Errorf("off: %s %v", expr, on)
 	}
 }
+
+// TestHostScripts runs scripts on the host on a schedule (#105, ADR-0071): only where the host
+// allows it; the end of the output is kept with the run.
+func TestHostScripts(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	in := Input{Name: "cleanup", Kind: KindHostScript, Environment: "local", Target: "echo hi", Cron: "@daily"}
+	if _, err := h.s.Create(ctx, in, ""); !errdefs.IsInvalidArgument(err) || !strings.Contains(err.Error(), "--enable-host-shell") {
+		t.Fatalf("scripts off: %v", err)
+	}
+	h.s.HostScripts = true
+	var ran []string
+	h.s.RunScript = func(ctx context.Context, script string, out io.Writer) (int, error) {
+		ran = append(ran, script)
+		_, _ = io.WriteString(out, strings.Repeat("x", MaxRunOutput)+"tail of the output\n")
+		switch script {
+		case "fail":
+			return 2, nil
+		case "slow":
+			<-ctx.Done()
+			return -1, ctx.Err()
+		}
+		return 0, nil
+	}
+	for name, bad := range map[string]Input{
+		"empty":   {Name: "x", Kind: KindHostScript, Environment: "local", Target: " ", Cron: "@daily"},
+		"timeout": {Name: "x", Kind: KindHostScript, Environment: "local", Target: "x", Cron: "@daily", Options: Options{Timeout: MaxScriptTimeout + 1}},
+		"big":     {Name: "x", Kind: KindHostScript, Environment: "local", Target: strings.Repeat("x", MaxScript+1), Cron: "@daily"},
+	} {
+		if _, err := h.s.Create(ctx, bad, ""); !errdefs.IsInvalidArgument(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	s, err := h.s.Create(ctx, Input{Name: "cleanup", Kind: KindHostScript, Environment: "local", Namespace: "default", Target: "echo hi", Cron: "@daily"}, "")
+	if err != nil || s.Options.Timeout != DefaultScriptTimeout || s.Namespace != "" {
+		t.Fatalf("create = %+v, %v", s, err)
+	}
+	if _, err := h.s.RunNow(ctx, s.ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	run := h.waitRun(t, s.ID)
+	if run.Status != StatusSucceeded || len(run.Output) != MaxRunOutput || !strings.HasSuffix(run.Output, "tail of the output\n") {
+		t.Fatalf("run = %s %q… (%d bytes)", run.Status, run.Message, len(run.Output))
+	}
+
+	in = Input{Name: "cleanup", Kind: KindHostScript, Environment: "local", Target: "fail", Cron: "@daily"}
+	if _, err := h.s.Update(ctx, s.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.RunNow(ctx, s.ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if run := h.waitRun(t, s.ID); run.Status != StatusFailed || run.Message != "the script exited with code 2" {
+		t.Fatalf("failing run = %+v", run)
+	}
+
+	in.Target, in.Options = "slow", Options{Timeout: 1}
+	if _, err := h.s.Update(ctx, s.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.RunNow(ctx, s.ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if run := h.waitRun(t, s.ID); run.Status != StatusFailed || !strings.Contains(run.Message, "did not finish within 1s") {
+		t.Fatalf("slow run = %+v", run)
+	}
+	// Turned off later: runs fail instead of running.
+	h.s.HostScripts = false
+	if _, err := h.s.RunNow(ctx, s.ID, "admin"); err == nil || len(ran) != 3 {
+		t.Fatalf("run while off: %v, ran %v", err, ran)
+	}
+}
+
+func TestTail(t *testing.T) {
+	if got := tail("abc", 5); got != "abc" {
+		t.Errorf("short = %q", got)
+	}
+	if got := tail("aéb", 2); got != "b" {
+		t.Errorf("cut inside a character = %q", got)
+	}
+}

@@ -299,7 +299,8 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	}
 	volumeBackups := &volbackup.Service{Store: st.Write(), Box: box}
 	schedules := &scheduler.Service{
-		Store: st.Write(), Jobs: jobManager, Environments: envs, Actions: incoming, Backup: backupSource,
+		HostScripts: cfg.EnableHostShell,
+		Store:       st.Write(), Jobs: jobManager, Environments: envs, Actions: incoming, Backup: backupSource,
 		Volumes: volumeBackups, Scans: imageScans,
 		CheckImages: imageUpdates.CheckAndUpdate, Logger: logger,
 	}

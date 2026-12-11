@@ -1,8 +1,21 @@
 // SPDX-FileCopyrightText: 2026 The nerdui Authors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { Alert, Anchor, Badge, Loader, Modal, ScrollArea, Table, Text } from "@mantine/core";
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Code,
+  Group,
+  Loader,
+  Modal,
+  ScrollArea,
+  Stack,
+  Table,
+  Text,
+} from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, unwrap } from "../../api/client";
 import { Time } from "../../components/Time";
 import { useJobsPanel } from "../jobs/JobsContext";
@@ -11,6 +24,7 @@ import { scheduleQuery, statusColor, type Schedule } from "./kinds";
 /** The last runs of a schedule (#82). */
 export function ScheduleRuns({ schedule, onClose }: { schedule?: Schedule; onClose: () => void }) {
   const jobs = useJobsPanel();
+  const [shown, setShown] = useState<number>();
   const runs = useQuery({
     queryKey: ["schedules", schedule?.environment, schedule?.id, "runs"],
     queryFn: () =>
@@ -68,11 +82,22 @@ export function ScheduleRuns({ schedule, onClose }: { schedule?: Schedule; onClo
                     </Text>
                   </Table.Td>
                   <Table.Td>
-                    {r.jobId && (
-                      <Anchor component="button" size="sm" onClick={() => jobs.open(r.jobId)}>
-                        Output
-                      </Anchor>
-                    )}
+                    <Group gap="xs" wrap="nowrap">
+                      {r.output && (
+                        <Anchor
+                          component="button"
+                          size="sm"
+                          onClick={() => setShown(shown === r.id ? undefined : r.id)}
+                        >
+                          Log
+                        </Anchor>
+                      )}
+                      {r.jobId && (
+                        <Anchor component="button" size="sm" onClick={() => jobs.open(r.jobId)}>
+                          Job
+                        </Anchor>
+                      )}
+                    </Group>
                   </Table.Td>
                 </Table.Tr>
               ))}
@@ -80,6 +105,20 @@ export function ScheduleRuns({ schedule, onClose }: { schedule?: Schedule; onClo
           </Table>
         </ScrollArea.Autosize>
       )}
+      {runs.data?.runs
+        .filter((r) => r.id === shown && r.output)
+        .map((r) => (
+          <Stack key={r.id} gap={4} mt="md">
+            <Text size="sm" fw={500}>
+              Saved output (the last 16 KiB)
+            </Text>
+            <ScrollArea.Autosize mah="40vh">
+              <Code block aria-label="Saved output">
+                {r.output}
+              </Code>
+            </ScrollArea.Autosize>
+          </Stack>
+        ))}
     </Modal>
   );
 }

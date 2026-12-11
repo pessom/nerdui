@@ -35,7 +35,7 @@ VALUES (@schedule_id, @trigger, @started_at, @status, @message, @job_id)
 RETURNING id;
 
 -- name: FinishScheduleRun :exec
-UPDATE schedule_runs SET finished_at = @finished_at, status = @status, message = @message
+UPDATE schedule_runs SET finished_at = @finished_at, status = @status, message = @message, output = @output
 WHERE id = @id;
 
 -- name: ListScheduleRuns :many

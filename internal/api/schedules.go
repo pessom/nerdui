@@ -73,6 +73,9 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 	if !httpjson.Decode(w, r, &in) {
 		return
 	}
+	if in.Kind == scheduler.KindHostScript && !h.scriptsAllowed(w, r) {
+		return
+	}
 	v, err := h.Schedules.Create(r.Context(), in, principalName(r))
 	if err != nil {
 		httpjson.WriteErr(w, r, h.Logger, err)
@@ -93,6 +96,9 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	if !httpjson.Decode(w, r, &in) {
 		return
 	}
+	if !h.scheduleAllowed(w, r, id, in.Kind) {
+		return
+	}
 	v, err := h.Schedules.Update(r.Context(), id, in)
 	if err != nil {
 		httpjson.WriteErr(w, r, h.Logger, err)
@@ -104,6 +110,9 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 // DELETE /api/v1/schedules/{id}
 func (h *Handler) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 	id, err := scheduleID(r)
+	if err == nil && !h.scheduleAllowed(w, r, id, "") {
+		return
+	}
 	if err == nil {
 		err = h.Schedules.Delete(r.Context(), id)
 	}
@@ -119,6 +128,9 @@ func (h *Handler) runSchedule(w http.ResponseWriter, r *http.Request) {
 	id, err := scheduleID(r)
 	if err != nil {
 		httpjson.WriteErr(w, r, h.Logger, err)
+		return
+	}
+	if !h.scheduleAllowed(w, r, id, "") {
 		return
 	}
 	job, err := h.Schedules.RunNow(r.Context(), id, principalName(r))
@@ -142,4 +154,24 @@ func (h *Handler) listScheduleRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.Write(w, http.StatusOK, map[string]any{"runs": runs})
+}
+
+// scriptsAllowed answers 403 unless the caller may run commands on the host: scripts on the
+// host need host:exec besides settings:write (ADR-0071).
+func (h *Handler) scriptsAllowed(w http.ResponseWriter, r *http.Request) bool {
+	if h.mayExecOnHost(r) {
+		return true
+	}
+	httpjson.WriteError(w, http.StatusForbidden, httpjson.CodeForbidden, "scripts on the host need the host:exec permission")
+	return false
+}
+
+// scheduleAllowed checks host:exec when the schedule id runs a script on the host, or would
+// with kind. An unknown schedule is left to the handler.
+func (h *Handler) scheduleAllowed(w http.ResponseWriter, r *http.Request, id int64, kind string) bool {
+	cur, err := h.Schedules.Kind(r.Context(), id)
+	if (err == nil && cur == scheduler.KindHostScript) || kind == scheduler.KindHostScript {
+		return h.scriptsAllowed(w, r)
+	}
+	return true
 }
