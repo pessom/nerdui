@@ -21,6 +21,7 @@ import (
 	nsids "github.com/containerd/containerd/v2/pkg/identifiers"
 	"github.com/containerd/errdefs"
 	"github.com/containerd/nerdctl/v2/pkg/identifiers"
+	"github.com/go-chi/chi/v5"
 
 	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/auth"
@@ -105,7 +106,7 @@ func (h *Handler) deployGroup(g *authz.Guard) http.HandlerFunc {
 			return
 		}
 		s, _ := auth.SubjectFromRequest(r)
-		d := &groupDeploy{h: h, req: req, userID: strconv.FormatInt(s.UserID, 10), user: s.Username}
+		d := &groupDeploy{groupOp: newGroupOp(h, r, req.Parallel, req.Retries), req: req}
 		job, err := h.Jobs.Start(jobs.Spec{
 			Kind: "group.deploy", Title: fmt.Sprintf("Deploy stack %s to group %s", req.Stack, group.Name),
 			Resource: fmt.Sprintf("group/%d/stack/%s", group.ID, req.Stack),
@@ -150,17 +151,29 @@ func (req *GroupDeployRequest) normalize() error {
 	return nil
 }
 
-// groupDeploy runs the steps of a group deploy on each environment through the server's own
-// API (Handler.Local), which forwards the requests of remote environments to their agents.
-type groupDeploy struct {
-	h            *Handler
-	req          GroupDeployRequest
-	userID, user string
-	mu           sync.Mutex
-	out          io.Writer
+// groupOp runs steps of an operation on the environments of a group (ADR-0070, ADR-0071)
+// through the server's own API (Handler.Local), which forwards the requests of remote
+// environments to their agents, as the user who started it.
+type groupOp struct {
+	h                 *Handler
+	userID, user      string
+	parallel, retries int
+	mu                sync.Mutex
+	out               io.Writer
 }
 
-func (d *groupDeploy) logf(env, format string, args ...any) {
+func newGroupOp(h *Handler, r *http.Request, parallel, retries int) groupOp {
+	s, _ := auth.SubjectFromRequest(r)
+	return groupOp{h: h, userID: strconv.FormatInt(s.UserID, 10), user: s.Username, parallel: parallel, retries: retries}
+}
+
+// groupDeploy deploys a stack to each environment (#104).
+type groupDeploy struct {
+	groupOp
+	req GroupDeployRequest
+}
+
+func (d *groupOp) logf(env, format string, args ...any) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	_, _ = fmt.Fprintf(d.out, "\x1b[1m[%s]\x1b[0m %s\r\n", env, fmt.Sprintf(format, args...))
@@ -179,7 +192,7 @@ func (d *groupDeploy) run(ctx context.Context, group string, members []string, o
 				todo = append(todo, env)
 			}
 		}
-		forEach(ctx, todo, d.req.Parallel, func(env string) {
+		forEach(ctx, todo, d.parallel, func(env string) {
 			if err := d.retry(ctx, env, step); err != nil {
 				d.logf(env, "\x1b[31mfailed: %v\x1b[0m", err)
 				fmu.Lock()
@@ -254,11 +267,11 @@ type errPermanent struct{ error }
 
 func (e errPermanent) Unwrap() error { return e.error }
 
-func (d *groupDeploy) retry(ctx context.Context, env string, step func(context.Context, string) error) error {
+func (d *groupOp) retry(ctx context.Context, env string, step func(context.Context, string) error) error {
 	var err error
-	for attempt := 0; attempt <= d.req.Retries; attempt++ {
+	for attempt := 0; attempt <= d.retries; attempt++ {
 		if attempt > 0 {
-			d.logf(env, "%v; trying again in %s (%d of %d)", err, deployRetryDelay, attempt, d.req.Retries)
+			d.logf(env, "%v; trying again in %s (%d of %d)", err, deployRetryDelay, attempt, d.retries)
 			select {
 			case <-time.After(deployRetryDelay):
 			case <-ctx.Done():
@@ -277,7 +290,7 @@ func (d *groupDeploy) retry(ctx context.Context, env string, step func(context.C
 }
 
 // call sends a request to the server's own API as the user who started the deploy.
-func (d *groupDeploy) call(ctx context.Context, method, path string, body any, v any) (int, error) {
+func (d *groupOp) call(ctx context.Context, method, path string, body any, v any) (int, error) {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -286,6 +299,8 @@ func (d *groupDeploy) call(ctx context.Context, method, path string, body any, v
 		}
 		rd = bytes.NewReader(b)
 	}
+	// A fresh routing context: ctx may be a request's, routed already by chi.
+	ctx = context.WithValue(ctx, chi.RouteCtxKey, nil)
 	r, err := http.NewRequestWithContext(ctx, method, path, rd)
 	if err != nil {
 		return 0, err
@@ -401,7 +416,7 @@ func (d *groupDeploy) operation(ctx context.Context, env, op string, body map[st
 // waitJob waits for a job of an environment: the server's own, or its agent's. An agent may
 // reconnect meanwhile and keeps its jobs; the wait ends when the job is unknown or the agent
 // stays unreachable for jobUnreachable.
-func (d *groupDeploy) waitJob(ctx context.Context, env, id string) (jobs.Job, error) {
+func (d *groupOp) waitJob(ctx context.Context, env, id string) (jobs.Job, error) {
 	e, _ := d.h.Envs.Get(env)
 	local := e != nil && e.Kind != environment.KindAgent
 	lastSeen := time.Now()

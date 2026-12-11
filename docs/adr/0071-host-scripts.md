@@ -18,7 +18,7 @@ own (ADR-0062).
   command crosses the tunnel at every run.
 - **Schedules on each host** (chosen): a new schedule kind, kept and run by the host itself.
   Groups get actions that run a script on every member now, or create the schedule on every
-  member (a follow-up).
+  member.
 - **Scripts as containers** (a script in a throwaway container with the host mounted): no new
   power, but it is root on the host all the same, only harder to read.
 
@@ -37,6 +37,14 @@ own (ADR-0062).
   replaced); the agent checks it, since it checks no permissions otherwise.
 - `POST /api/v1/environments/{env}/host/script` runs a script once as a job, with the same
   switch and permission.
+- On a group (ADR-0069), with the group operations of ADR-0070:
+  - `POST /api/v1/environment-groups/{id}/script` (`host:exec`) runs the script once on each
+    member, at most 10 at a time by default, as that host's own job; the group job shows each
+    host's status and the end of its output, and has a result per member.
+  - `POST /api/v1/environment-groups/{id}/schedules` (`settings:write`, and `host:exec` for
+    scripts) creates the same schedule, of any kind but `backup`, on each current member and
+    answers with each member's schedule or error. Members joining later do not get it.
+  The agent hands a job's output to the server on request (`?output=1`).
 - Every schedule run now keeps the last 16 KiB of its job's output (migration 27), shown in the
   run history after the job is gone. Starting and changing scripts are in the audit log, the
   script's output is not.
@@ -45,5 +53,5 @@ own (ADR-0062).
 
 - An administrator can schedule any root command on hosts that allow the shell; hosts that do
   not are unaffected.
-- Running a script on a group and creating the schedule on each member reuse the group
-  operations of ADR-0070.
+- Schedules created on a group are independent afterwards: changing or deleting them is done
+  per host.

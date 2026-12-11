@@ -2364,6 +2364,85 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/v1/environment-groups/{id}/script:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      tags: [environments, system]
+      operationId: runScriptOnEnvironmentGroup
+      summary: Run a script on every environment of a group
+      description: |
+        Requires `host:exec` (#105, ADR-0071). A server job runs the script once on each
+        member as that host's own job (`POST /environments/{env}/host/script`), shows each
+        host's status and output (the last 16 KiB) and sets a result per member. Hosts without
+        `--enable-host-shell` fail. 409 when the group has no environments.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [script]
+              properties:
+                script: { type: string, description: Up to 64 KiB }
+                timeout: { type: integer, minimum: 0, maximum: 86400, description: "Seconds per host (0: 3600)" }
+                parallel: { type: integer, minimum: 0, maximum: 10, description: "Hosts at once (0: 10)" }
+      responses:
+        "202":
+          description: Job started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job, environments]
+                properties:
+                  job: { $ref: "#/components/schemas/Job" }
+                  environments: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/environment-groups/{id}/schedules:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      tags: [environments, settings]
+      operationId: createEnvironmentGroupSchedules
+      summary: Create a schedule on every environment of a group
+      description: |
+        Requires `settings:write`, and `host:exec` for `host.script` (#105, ADR-0071). The
+        schedule (its `environment` is ignored) is created on each current member, kept and
+        run by that host; `backup` is refused. A member that refuses it does not stop the
+        others: the answer has each member's schedule or error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScheduleInput" }
+      responses:
+        "200":
+          description: The result per environment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [environment]
+                      properties:
+                        environment: { type: string }
+                        schedule: { $ref: "#/components/schemas/Schedule" }
+                        error: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/info:
     parameters:
       - $ref: "#/components/parameters/Env"
