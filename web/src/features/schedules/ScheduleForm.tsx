@@ -15,6 +15,7 @@ import {
   Switch,
   Text,
   TextInput,
+  Textarea,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -174,6 +175,30 @@ export function ScheduleForm({
               value={form.target}
               onChange={(e) => set({ target: e.currentTarget.value })}
             />
+          )}
+          {kind === "host.script" && (
+            <>
+              <Textarea
+                label="Script"
+                description="Runs with /bin/sh -c as root on the host. Needs nerdui on that host started with --enable-host-shell, and the host:exec permission."
+                required
+                autosize
+                minRows={4}
+                maxRows={16}
+                styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+                value={form.target}
+                onChange={(e) => set({ target: e.currentTarget.value })}
+              />
+              <NumberInput
+                label="Timeout"
+                description="Seconds; the script is stopped after it"
+                min={1}
+                max={86400}
+                placeholder="3600"
+                value={o.timeout ?? ""}
+                onChange={(v) => setOption({ timeout: v === "" ? undefined : Number(v) })}
+              />
+            </>
           )}
           {kind === "prune" && (
             <Stack gap={6}>

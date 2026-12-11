@@ -505,6 +505,7 @@ func TestRouteAuthorization(t *testing.T) {
 		"GET /api/v1/environments/{env}/stacks/{name}":                          "stacks:read",
 		"GET /api/v1/environments/{env}/host/metrics":                           "system:read",
 		"GET /api/v1/environments/{env}/host/shell":                             "host:exec",
+		"POST /api/v1/environments/{env}/host/script":                           "host:exec",
 		"GET /api/v1/environments/{env}/metrics":                                "system:read",
 		"GET /api/v1/metrics":                                                   "system:read",
 		"GET /api/v1/settings/host-alerts":                                      "settings:read",

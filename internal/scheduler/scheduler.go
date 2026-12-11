@@ -44,11 +44,14 @@ const (
 	KindContainerStop  = "container.stop"
 	// KindImagesScan scans the images of a namespace for vulnerabilities (#48, ADR-0067).
 	KindImagesScan = "images.scan"
+	// KindHostScript runs a shell script on the host as root (#105, ADR-0071); the script is
+	// the target. Only on hosts started with --enable-host-shell.
+	KindHostScript = "host.script"
 )
 
 // Kinds lists every kind.
 var Kinds = []string{KindPrune, KindBackup, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup,
-	KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan}
+	KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan, KindHostScript}
 
 // Run statuses.
 const (
@@ -95,7 +98,18 @@ type Options struct {
 	// stopped while it is read. Keep is shared with backups.
 	TargetID       int64 `json:"targetId,omitempty"`
 	StopContainers bool  `json:"stopContainers,omitempty"`
+	// Host script (#105): how long it may run, in seconds.
+	Timeout int `json:"timeout,omitempty"`
 }
+
+// Limits of host scripts.
+const (
+	MaxScript            = 64 << 10
+	DefaultScriptTimeout = 3600
+	MaxScriptTimeout     = 86400
+	// MaxRunOutput is how much of the end of a run's output is kept.
+	MaxRunOutput = 16 << 10
+)
 
 // Schedule is a schedule without its secret. Keep in sync with api/openapi.yaml.
 type Schedule struct {
@@ -142,6 +156,8 @@ type Run struct {
 	Status     string     `json:"status"`
 	Message    string     `json:"message,omitempty"`
 	JobID      string     `json:"jobId,omitempty"`
+	// Output is the end of the job's output (#105).
+	Output string `json:"output,omitempty"`
 }
 
 // Store is the database of schedules; *db.Queries of the write connection implements it.
@@ -194,8 +210,12 @@ type Service struct {
 	Volumes      *volbackup.Service // nil: volume backups fail
 	Scans        ImageScanner       // nil: image scans fail
 	CheckImages  ImageChecker       // nil: image checks fail
-	Logger       *slog.Logger
-	Location     *time.Location // of cron expressions; nil is the server's local zone
+	// HostScripts allows host.script schedules on this host (--enable-host-shell, ADR-0071);
+	// RunScript runs them (nil: hostshell.RunScript).
+	HostScripts bool
+	RunScript   func(ctx context.Context, script string, out io.Writer) (int, error)
+	Logger      *slog.Logger
+	Location    *time.Location // of cron expressions; nil is the server's local zone
 	// Now, Every and Poll override the clock, the check interval and how often a followed job
 	// is looked up (tests).
 	Now   func() time.Time
@@ -282,7 +302,7 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 	o := in.Options
 	switch in.Kind {
 	case KindPrune, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup,
-		KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan:
+		KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan, KindHostScript:
 		if _, ok := s.Environments.Get(in.Environment); !ok {
 			return "", bad("unknown environment %q", in.Environment)
 		}
@@ -297,6 +317,20 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 			return "", bad("namespace is required")
 		}
 		in.Target, in.Options = "", Options{}
+	case KindHostScript:
+		if !s.HostScripts {
+			return "", bad("scripts on the host are off: start nerdui on the host with --enable-host-shell")
+		}
+		if strings.TrimSpace(in.Target) == "" || len(in.Target) > MaxScript || !utf8.ValidString(in.Target) {
+			return "", bad("the script must be UTF-8 text of 1 byte to %d KiB", MaxScript>>10)
+		}
+		if o.Timeout == 0 {
+			o.Timeout = DefaultScriptTimeout
+		}
+		if o.Timeout < 1 || o.Timeout > MaxScriptTimeout {
+			return "", bad("timeout must be 1 to %d seconds", MaxScriptTimeout)
+		}
+		in.Namespace, in.Options = "", Options{Timeout: o.Timeout}
 	case KindPrune:
 		if in.Namespace == "" {
 			return "", bad("namespace is required")
@@ -405,6 +439,15 @@ func (s *Service) Create(ctx context.Context, in Input, user string) (Schedule, 
 }
 
 // Update changes a schedule.
+// Kind returns the kind of a schedule.
+func (s *Service) Kind(ctx context.Context, id int64) (string, error) {
+	r, err := s.Store.GetSchedule(ctx, id)
+	if err != nil {
+		return "", notFoundOr(err, id)
+	}
+	return r.Kind, nil
+}
+
 func (s *Service) Update(ctx context.Context, id int64, in Input) (Schedule, error) {
 	cur, err := s.Store.GetSchedule(ctx, id)
 	if err != nil {
@@ -457,7 +500,7 @@ func (s *Service) Runs(ctx context.Context, id int64) ([]Run, error) {
 	for _, r := range rows {
 		out = append(out, Run{
 			ID: r.ID, Trigger: r.Trigger, StartedAt: time.UnixMilli(r.StartedAt).UTC(), FinishedAt: ms(r.FinishedAt),
-			Status: r.Status, Message: r.Message, JobID: r.JobID,
+			Status: r.Status, Message: r.Message, JobID: r.JobID, Output: r.Output,
 		})
 	}
 	return out, nil

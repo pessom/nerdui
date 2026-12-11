@@ -30,6 +30,9 @@ const (
 const (
 	HeaderUser   = "X-Nerdui-Agent-User"
 	HeaderUserID = "X-Nerdui-Agent-User-Id"
+	// HeaderHostExec is "1" when the user may run commands on the host (host:exec): the agent
+	// checks it for scripts on the host (ADR-0071), since it checks no permissions itself.
+	HeaderHostExec = "X-Nerdui-Agent-Host-Exec"
 )
 
 // EnrolTTL is how long an enrolment token is valid.

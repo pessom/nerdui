@@ -997,8 +997,8 @@ export interface paths {
         put?: never;
         /**
          * Create a schedule
-         * @description Requires `settings:write`. Cron expressions have five fields (minute hour day month
-         *     weekday) or are descriptors such as `@daily` or `@every 6h`, in the server's time zone.
+         * @description Requires `settings:write`, and `host:exec` for `host.script`. Cron expressions have five
+         *     fields (minute hour day month weekday) or are descriptors such as `@daily` or `@every 6h`, in the server's time zone.
          */
         post: operations["createSchedule"];
         delete?: never;
@@ -1026,13 +1026,13 @@ export interface paths {
         get?: never;
         /**
          * Change a schedule
-         * @description Requires `settings:write`. An empty `password` keeps a backup's stored password.
+         * @description Requires `settings:write`, and `host:exec` for `host.script` schedules. An empty `password` keeps a backup's stored password.
          */
         put: operations["updateSchedule"];
         post?: never;
         /**
          * Delete a schedule and its history
-         * @description Requires `settings:write`.
+         * @description Requires `settings:write`, and `host:exec` for `host.script` schedules.
          */
         delete: operations["deleteSchedule"];
         options?: never;
@@ -1060,7 +1060,7 @@ export interface paths {
         put?: never;
         /**
          * Run a schedule now
-         * @description Requires `settings:write`. Also for disabled schedules; 409 while its previous run is not finished.
+         * @description Requires `settings:write`, and `host:exec` for `host.script` schedules. Also for disabled schedules; 409 while its previous run is not finished.
          */
         post: operations["runSchedule"];
         delete?: never;
@@ -3259,6 +3259,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environments/{env}/host/script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a script on the host once
+         * @description Requires `host:exec`, and a host started with `--enable-host-shell` (403 otherwise),
+         *     like the host shell (#105, ADR-0071). The script runs with `/bin/sh -c` as nerdui's
+         *     user (root) in a job; a non-zero exit code fails the job, whose `exitCode` result
+         *     holds it. A remote host's script runs on its agent.
+         */
+        post: operations["runHostScript"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/host/shell": {
         parameters: {
             query?: never;
@@ -4601,10 +4627,10 @@ export interface components {
             stopContainers?: boolean;
         };
         /**
-         * @description stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23)
+         * @description stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071)
          * @enum {string}
          */
-        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop" | "images.scan";
+        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop" | "images.scan" | "host.script";
         /** @description prune: what to remove; backup: directory on the host (default <data-dir>/backups) and how many archives to keep (default 7); volume.backup: the backup target, how many archives to keep (default 7) and whether containers using the volume are stopped meanwhile */
         ScheduleOptions: {
             containers?: boolean;
@@ -4617,6 +4643,8 @@ export interface components {
             /** Format: int64 */
             targetId?: number;
             stopContainers?: boolean;
+            /** @description host.script: seconds it may run (0: 3600) */
+            timeout?: number;
         };
         ScheduleInput: {
             name: string;
@@ -4625,7 +4653,7 @@ export interface components {
             environment?: string;
             /** @description Prune */
             namespace?: string;
-            /** @description Stack or container name */
+            /** @description Stack or container name; host.script: the script, up to 64 KiB */
             target?: string;
             options?: components["schemas"]["ScheduleOptions"];
             /** @description Backups: at least 12 characters; empty keeps the stored one */
@@ -4684,6 +4712,8 @@ export interface components {
             status: "running" | "succeeded" | "failed" | "skipped";
             message?: string;
             jobId?: string;
+            /** @description The end of the job's output (16 KiB), kept after the job is gone */
+            output?: string;
         };
         CheckImageUpdatesRequest: {
             /**
@@ -11662,6 +11692,44 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    runHostScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Up to 64 KiB */
+                    script: string;
+                    /** @description Seconds (0: 3600) */
+                    timeout?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Job started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: components["schemas"]["Job"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     hostShell: {

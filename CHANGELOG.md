@@ -17,10 +17,16 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   optionally a `.env` file) to every host of a group and deploy it, as one job with a result per
   host. Images can be pulled on every host first; hosts are handled one or several at a time,
   and failed steps are retried. `POST /api/v1/environment-groups/<id>/deploy`.
+- Scripts on the host (#105, ADR-0071): a *Script on the host* schedule runs a shell script as
+  root with a timeout, and a script can be run once
+  (`POST /api/v1/environments/<env>/host/script`). Only on hosts started with
+  `--enable-host-shell`, and only for users with `host:exec`.
+- Schedule runs keep the last 16 KiB of their output, shown in the run history (*Log*).
 
 ### Upgrade notes
 
-- Database migration 26 (environment tags and groups) is applied on start, with a backup.
+- Database migrations 26 (environment tags and groups) and 27 (scripts on the host, output of
+  schedule runs) are applied on start, with a backup.
 
 ## [0.3.0] - 2026-12-07
 

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"html"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -78,8 +79,10 @@ type Config struct {
 	EventHistory api.EventHistory
 	// DisableExec turns off the web terminal (#15).
 	DisableExec bool
-	// HostShell turns on the shell on the host (#67, ADR-0065).
+	// HostShell turns on the shell on the host (#67, ADR-0065), and scripts on it (ADR-0071).
 	HostShell bool
+	// RunScript runs scripts on the host (nil: hostshell.RunScript; tests).
+	RunScript func(ctx context.Context, script string, out io.Writer) (int, error)
 	// Scans scans images for vulnerabilities (#48, ADR-0067); nil disables it.
 	Scans *scans.Service
 	// Settings stores per-environment settings (#176); nil disables them.
@@ -181,9 +184,11 @@ func New(cfg Config) http.Handler {
 		Backup: cfg.Backup, Schedules: cfg.Schedules, Variables: cfg.Variables,
 		VolumeBackups: cfg.VolumeBackups, Templates: cfg.Templates,
 		HostMetrics: cfg.HostMetrics, BuildDir: cfg.BuildDir,
-		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
+		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, RunScript: cfg.RunScript, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
 	}
 	if cfg.Agent {
+		// The server checked the user's permissions; it says whether they include host:exec.
+		handler.HostExecAllowed = func(r *http.Request) bool { return r.Header.Get(agent.HeaderHostExec) == "1" }
 		guard = authz.NewGuard(cfg.Authorizer, auth.SubjectFromRequest, cfg.Logger)
 		r.Route("/api/v1", func(r chi.Router) {
 			r.Use(forwardedPrincipal)
@@ -205,6 +210,7 @@ func New(cfg Config) http.Handler {
 		handler.Routes(r, authz.NewGuard(allowAll{}, auth.SubjectFromRequest, cfg.Logger))
 	})
 	handler.Local = local
+	handler.HostExecAllowed = func(r *http.Request) bool { return guard.Allowed(r, authz.HostExec) }
 	r.Route("/api/v1", func(r chi.Router) {
 		cfg.Auth.Routes(r, guard)
 		r.With(cfg.Auth.OptionalSession).Method(http.MethodGet, "/version", authz.Public(versionHandler(cfg.Environments, guard, cfg.ACME)))

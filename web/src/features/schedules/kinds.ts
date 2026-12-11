@@ -23,6 +23,7 @@ export const kindLabels: Record<ScheduleKind, string> = {
   "image-updates.check": "Image update check",
   "volume.backup": "Backup of a volume",
   "images.scan": "Scan images for vulnerabilities",
+  "host.script": "Script on the host",
 };
 
 /** Kinds that run on a stack or container named in target. */
@@ -104,6 +105,10 @@ export function describeTask(s: Schedule): string {
       return s.environment ?? "";
     case "images.scan":
       return `all images in ${where}`;
+    case "host.script": {
+      const first = (s.target ?? "").trim().split("\n")[0] ?? "";
+      return `${first.length > 60 ? first.slice(0, 60) + "…" : first} on ${s.environment ?? ""}`;
+    }
     case "volume.backup":
       return `${s.target ?? ""} in ${where}, keep ${s.options.keep ?? 0}${s.options.stopContainers ? ", containers stopped" : ""}`;
     default:

@@ -171,6 +171,10 @@ nerdui serves **HTTPS on port 9443** by default ([ADR-0005](adr/0005-authenticat
   users with the `host:exec` permission (administrators) open a root shell on the host from the
   **Host shell** page (ADR-0065). Opening a session is logged, what is typed is not. On a
   remote host, set it in the agent's `/etc/default/nerdui`.
+- **Scripts on the host.** The same switch allows *Script on the host* schedules and running a
+  script once (ADR-0071): `/bin/sh -c` as root, with a timeout. Creating, changing, running and
+  deleting them needs `host:exec` too; each run keeps the last 16 KiB of its output in the
+  schedule's history.
 - **Users.** Administrators add users, set temporary passwords, disable and delete accounts on
   the Users page (ADR-0016). A temporary password must be changed at the next sign-in. Every
   user is an administrator until roles are available.

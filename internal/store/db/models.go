@@ -249,6 +249,7 @@ type ScheduleRun struct {
 	Status     string
 	Message    string
 	JobID      string
+	Output     string
 }
 
 type Session struct {

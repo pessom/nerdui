@@ -8,6 +8,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -102,6 +103,12 @@ type Handler struct {
 	// does itself on several environments (group deploys, #104); nil disables that work. The
 	// acting user is passed in the agent forwarding headers.
 	Local http.Handler
+	// HostExecAllowed reports whether the caller may run commands on the host (host:exec): on
+	// the server from its roles, on an agent from the server's forwarding header. Scripts on
+	// the host need it (ADR-0071); nil allows nobody.
+	HostExecAllowed func(*http.Request) bool
+	// RunScript runs scripts on the host (nil: hostshell.RunScript; tests).
+	RunScript func(ctx context.Context, script string, out io.Writer) (int, error)
 	// Fingerprint returns the SHA-256 of the server's self-signed certificate for enrolment
 	// commands; nil or "" when agents verify the certificate with CAs.
 	Fingerprint func() string
@@ -136,6 +143,8 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 		r.Method(http.MethodGet, "/host/metrics", g.Protect(authz.SystemRead, h.hostMetrics))
 		// A root shell on the host (#67, ADR-0065); a remote host's runs on its agent.
 		r.Method(http.MethodGet, "/host/shell", g.Protect(authz.HostExec, h.hostShell))
+		// Scripts on the host (#105, ADR-0071), with the same switch.
+		r.Method(http.MethodPost, "/host/script", g.Protect(authz.HostExec, h.runHostScript))
 		// Metrics for Prometheus (#68, ADR-0063); a remote environment's come from its agent.
 		r.Method(http.MethodGet, "/metrics", g.Protect(authz.SystemRead, h.environmentMetrics))
 		r.Method(http.MethodGet, "/settings/prometheus", g.Protect(authz.SettingsRead, h.getPrometheusSettings))

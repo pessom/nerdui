@@ -1270,8 +1270,8 @@ paths:
       operationId: createSchedule
       summary: Create a schedule
       description: |
-        Requires `settings:write`. Cron expressions have five fields (minute hour day month
-        weekday) or are descriptors such as `@daily` or `@every 6h`, in the server's time zone.
+        Requires `settings:write`, and `host:exec` for `host.script`. Cron expressions have five
+        fields (minute hour day month weekday) or are descriptors such as `@daily` or `@every 6h`, in the server's time zone.
       requestBody:
         required: true
         content:
@@ -1295,7 +1295,7 @@ paths:
       tags: [settings]
       operationId: updateSchedule
       summary: Change a schedule
-      description: Requires `settings:write`. An empty `password` keeps a backup's stored password.
+      description: Requires `settings:write`, and `host:exec` for `host.script` schedules. An empty `password` keeps a backup's stored password.
       requestBody:
         required: true
         content:
@@ -1316,7 +1316,7 @@ paths:
       tags: [settings]
       operationId: deleteSchedule
       summary: Delete a schedule and its history
-      description: Requires `settings:write`.
+      description: Requires `settings:write`, and `host:exec` for `host.script` schedules.
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Error" }
@@ -1330,7 +1330,7 @@ paths:
       tags: [settings]
       operationId: runSchedule
       summary: Run a schedule now
-      description: Requires `settings:write`. Also for disabled schedules; 409 while its previous run is not finished.
+      description: Requires `settings:write`, and `host:exec` for `host.script` schedules. Also for disabled schedules; 409 while its previous run is not finished.
       responses:
         "202":
           description: Started
@@ -4023,6 +4023,42 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/host/script:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    post:
+      tags: [system]
+      operationId: runHostScript
+      summary: Run a script on the host once
+      description: |
+        Requires `host:exec`, and a host started with `--enable-host-shell` (403 otherwise),
+        like the host shell (#105, ADR-0071). The script runs with `/bin/sh -c` as nerdui's
+        user (root) in a job; a non-zero exit code fails the job, whose `exitCode` result
+        holds it. A remote host's script runs on its agent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [script]
+              properties:
+                script: { type: string, description: Up to 64 KiB }
+                timeout: { type: integer, minimum: 0, maximum: 86400, description: "Seconds (0: 3600)" }
+      responses:
+        "202":
+          description: Job started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/host/shell:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -5742,8 +5778,8 @@ components:
     ScheduleKind:
       type: string
       enum: [prune, backup, stack.redeploy, stack.restart, container.redeploy, container.restart, image-updates.check, volume.backup,
-        stack.start, stack.stop, container.start, container.stop, images.scan]
-      description: "stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23)"
+        stack.start, stack.stop, container.start, container.stop, images.scan, host.script]
+      description: "stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071)"
     ScheduleOptions:
       type: object
       additionalProperties: false
@@ -5758,6 +5794,7 @@ components:
         keep: { type: integer, minimum: 0, maximum: 1000 }
         targetId: { type: integer, format: int64 }
         stopContainers: { type: boolean }
+        timeout: { type: integer, minimum: 0, maximum: 86400, description: "host.script: seconds it may run (0: 3600)" }
     ScheduleInput:
       type: object
       required: [name, kind, cron, enabled]
@@ -5767,7 +5804,7 @@ components:
         kind: { $ref: "#/components/schemas/ScheduleKind" }
         environment: { type: string, description: All kinds but backup }
         namespace: { type: string, description: Prune, stacks and containers }
-        target: { type: string, description: Stack or container name }
+        target: { type: string, description: "Stack or container name; host.script: the script, up to 64 KiB" }
         options: { $ref: "#/components/schemas/ScheduleOptions" }
         password: { type: string, writeOnly: true, description: "Backups: at least 12 characters; empty keeps the stored one" }
         cron: { type: string, examples: ["0 3 * * *", "@daily"] }
@@ -5813,6 +5850,7 @@ components:
         status: { type: string, enum: [running, succeeded, failed, skipped] }
         message: { type: string }
         jobId: { type: string }
+        output: { type: string, description: "The end of the job's output (16 KiB), kept after the job is gone" }
     CheckImageUpdatesRequest:
       type: object
       additionalProperties: false

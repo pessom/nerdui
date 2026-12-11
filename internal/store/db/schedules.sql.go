@@ -90,14 +90,15 @@ func (q *Queries) FailUnfinishedScheduleRuns(ctx context.Context, now int64) err
 }
 
 const finishScheduleRun = `-- name: FinishScheduleRun :exec
-UPDATE schedule_runs SET finished_at = ?1, status = ?2, message = ?3
-WHERE id = ?4
+UPDATE schedule_runs SET finished_at = ?1, status = ?2, message = ?3, output = ?4
+WHERE id = ?5
 `
 
 type FinishScheduleRunParams struct {
 	FinishedAt int64
 	Status     string
 	Message    string
+	Output     string
 	ID         int64
 }
 
@@ -106,6 +107,7 @@ func (q *Queries) FinishScheduleRun(ctx context.Context, arg FinishScheduleRunPa
 		arg.FinishedAt,
 		arg.Status,
 		arg.Message,
+		arg.Output,
 		arg.ID,
 	)
 	return err
@@ -169,7 +171,7 @@ func (q *Queries) InsertScheduleRun(ctx context.Context, arg InsertScheduleRunPa
 }
 
 const listScheduleRuns = `-- name: ListScheduleRuns :many
-SELECT id, schedule_id, "trigger", started_at, finished_at, status, message, job_id FROM schedule_runs WHERE schedule_id = ?1 ORDER BY started_at DESC, id DESC
+SELECT id, schedule_id, "trigger", started_at, finished_at, status, message, job_id, output FROM schedule_runs WHERE schedule_id = ?1 ORDER BY started_at DESC, id DESC
 LIMIT ?2
 `
 
@@ -196,6 +198,7 @@ func (q *Queries) ListScheduleRuns(ctx context.Context, arg ListScheduleRunsPara
 			&i.Status,
 			&i.Message,
 			&i.JobID,
+			&i.Output,
 		); err != nil {
 			return nil, err
 		}
