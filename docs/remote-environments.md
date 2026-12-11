@@ -113,6 +113,15 @@ result per host. A failed host does not stop the others; deploy again to finish 
 join the group later get the stack with the next deploy. Needs the *stacks:write* and
 *stacks:deploy* permissions. See [ADR-0070](adr/0070-group-deploys.md).
 
+### Scripts on a group
+
+On the **Groups** tab, *Run a script* (the terminal button) runs a shell script as root on
+every host of the group, either **now** (one job showing each host's output and exit status)
+or **on a schedule on each host**: the schedule is created on every member, and each host runs
+it on its own, also while the server is unreachable. Hosts need nerdui started with
+`--enable-host-shell`; others report an error. Needs the *host:exec* and *settings:write*
+permissions. See [ADR-0071](adr/0071-host-scripts.md).
+
 ## Settings and schedules of a remote host
 
 A remote host keeps its own items in the agent's database, and the agent runs them, also while

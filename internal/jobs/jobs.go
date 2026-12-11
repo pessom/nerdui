@@ -298,6 +298,13 @@ func (m *Manager) Subscribe(id string) (Job, string, <-chan Update, func(), bool
 	return e.job, snapshot, c, unsubscribe, true
 }
 
+// Output returns the output of a job so far.
+func (m *Manager) Output(id string) (string, bool) {
+	_, out, _, unsubscribe, ok := m.Subscribe(id)
+	unsubscribe()
+	return out, ok
+}
+
 // Cancel requests cancellation of a running job; it is a no-op for finished jobs.
 func (m *Manager) Cancel(id string) (Job, error) {
 	m.mu.Lock()

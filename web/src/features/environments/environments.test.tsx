@@ -334,4 +334,80 @@ describe("environments", () => {
       expect(screen.queryByRole("dialog", { name: /Deploy a stack/ })).not.toBeInTheDocument(),
     );
   });
+  it("runs a script on a group now and schedules it on each host (#105)", async () => {
+    const group = {
+      id: 1,
+      name: "Production",
+      description: "",
+      kind: "static",
+      environments: ["local", "edge"],
+      tags: [],
+      matchAll: false,
+      members: ["local", "edge"],
+      createdBy: "admin",
+      createdAt: "2027-03-01T10:00:00Z",
+      updatedAt: "2027-03-01T10:00:00Z",
+    };
+    const job = {
+      id: "j2",
+      kind: "group.script",
+      title: "Run a script on group Production",
+      environment: "",
+      status: "running",
+      startedAt: "2027-03-01T10:00:00Z",
+    };
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: [local, edge] }),
+      "GET /api/v1/environment-groups": () => json(200, { groups: [group] }),
+      "POST /api/v1/environment-groups/1/script": () =>
+        json(202, { job, environments: ["local", "edge"] }),
+      "POST /api/v1/environment-groups/1/schedules": () =>
+        json(200, {
+          results: [
+            { environment: "local", schedule: { id: 1 } },
+            { environment: "edge", error: "scripts on the host are off" },
+          ],
+        }),
+      "GET /api/v1/jobs": () => json(200, { jobs: [job] }),
+    });
+    renderApp("/environments");
+    fireEvent.click(await screen.findByRole("tab", { name: "Groups" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Run a script on Production" }));
+    let dialog = await screen.findByRole("dialog", { name: "Run a script on Production" });
+    fireEvent.change(within(dialog).getByLabelText(/^Script/), { target: { value: "df -h" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith("/script"))?.body).toEqual({
+        script: "df -h",
+        timeout: 0,
+        parallel: 10,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /Run a script/ })).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Run a script on Production" }));
+    dialog = await screen.findByRole("dialog", { name: "Run a script on Production" });
+    fireEvent.click(within(dialog).getByText("On a schedule on each host"));
+    fireEvent.change(within(dialog).getByLabelText(/^Script/), {
+      target: { value: "apt-get clean" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Schedule name/), {
+      target: { value: "Nightly clean" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create schedules" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith("/schedules"))?.body).toMatchObject({
+        name: "Nightly clean",
+        kind: "host.script",
+        target: "apt-get clean",
+        cron: "0 3 * * *",
+      }),
+    );
+    expect(await within(dialog).findByText("scripts on the host are off")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Local host:/)).toHaveTextContent("Local host: created");
+  });
 });

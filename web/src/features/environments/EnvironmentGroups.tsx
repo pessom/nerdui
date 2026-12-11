@@ -21,7 +21,7 @@ import {
   Textarea,
   Tooltip,
 } from "@mantine/core";
-import { IconPencil, IconPlus, IconRocket, IconTrash } from "@tabler/icons-react";
+import { IconPencil, IconPlus, IconRocket, IconTerminal2, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap, unwrapEmpty } from "../../api/client";
@@ -32,6 +32,7 @@ import {
   type EnvironmentGroup,
 } from "../../api/queries";
 import { useJobsPanel } from "../jobs/JobsContext";
+import { GroupScriptDialog } from "./GroupScriptDialog";
 
 /** Every tag used by an environment, for suggestions. */
 function knownTags(envs: Environment[]): string[] {
@@ -43,18 +44,22 @@ export function EnvironmentGroups({
   envs,
   write,
   deploy,
+  scripts,
 }: {
   envs: Environment[];
   /** May change groups (environments:write). */
   write: boolean;
   /** May deploy stacks to a group (stacks:write and stacks:deploy). */
   deploy: boolean;
+  /** May run scripts on the hosts (host:exec and settings:write). */
+  scripts: boolean;
 }) {
   const groups = useQuery(environmentGroupsQuery);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<EnvironmentGroup | "new">();
   const [removing, setRemoving] = useState<EnvironmentGroup>();
   const [deploying, setDeploying] = useState<EnvironmentGroup>();
+  const [scripting, setScripting] = useState<EnvironmentGroup>();
   const names = new Map(envs.map((e) => [e.id, e.name]));
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.environmentGroups });
 
@@ -92,7 +97,7 @@ export function EnvironmentGroups({
               <Table.Th>Name</Table.Th>
               <Table.Th>Members by</Table.Th>
               <Table.Th>Environments</Table.Th>
-              <Table.Th w={110} />
+              <Table.Th w={140} />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -151,6 +156,18 @@ export function EnvironmentGroups({
                         </ActionIcon>
                       </Tooltip>
                     )}
+                    {scripts && (
+                      <Tooltip label="Run a script">
+                        <ActionIcon
+                          variant="subtle"
+                          aria-label={`Run a script on ${g.name}`}
+                          disabled={g.members.length === 0}
+                          onClick={() => setScripting(g)}
+                        >
+                          <IconTerminal2 size={16} />
+                        </ActionIcon>
+                      </Tooltip>
+                    )}
                     {write && (
                       <>
                         <Tooltip label="Edit">
@@ -189,6 +206,7 @@ export function EnvironmentGroups({
         onSaved={() => void refresh()}
       />
       <DeployDialog group={deploying} names={names} onClose={() => setDeploying(undefined)} />
+      <GroupScriptDialog group={scripting} names={names} onClose={() => setScripting(undefined)} />
       <RemoveGroupDialog
         group={removing}
         onClose={() => setRemoving(undefined)}

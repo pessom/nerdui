@@ -408,6 +408,8 @@ func TestRouteAuthorization(t *testing.T) {
 		"PUT /api/v1/environment-groups/{id}":                                   "environments:write",
 		"DELETE /api/v1/environment-groups/{id}":                                "environments:write",
 		"POST /api/v1/environment-groups/{id}/deploy":                           "stacks:deploy",
+		"POST /api/v1/environment-groups/{id}/script":                           "host:exec",
+		"POST /api/v1/environment-groups/{id}/schedules":                        "settings:write",
 		"POST /api/v1/environments":                                             "environments:write",
 		"GET /api/v1/environments/{env}/info":                                   "system:read",
 		"GET /api/v1/environments/{env}/namespaces":                             "namespaces:read",

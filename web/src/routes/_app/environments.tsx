@@ -109,6 +109,7 @@ function EnvironmentsPage() {
               envs={envs.data}
               write={write}
               deploy={allows(session, "stacks:write") && allows(session, "stacks:deploy")}
+              scripts={allows(session, "host:exec") && allows(session, "settings:write")}
             />
           </Tabs.Panel>
           <Tabs.Panel value="environments">

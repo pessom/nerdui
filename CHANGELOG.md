@@ -20,7 +20,9 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 - Scripts on the host (#105, ADR-0071): a *Script on the host* schedule runs a shell script as
   root with a timeout, and a script can be run once
   (`POST /api/v1/environments/<env>/host/script`). Only on hosts started with
-  `--enable-host-shell`, and only for users with `host:exec`.
+  `--enable-host-shell`, and only for users with `host:exec`. On a group, *Run a script* runs it
+  on every host now, as one job with each host's output, or creates the schedule on each host
+  (`/api/v1/environment-groups/<id>/script`, `/api/v1/environment-groups/<id>/schedules`).
 - Schedule runs keep the last 16 KiB of their output, shown in the run history (*Log*).
 
 ### Upgrade notes

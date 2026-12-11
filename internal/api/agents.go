@@ -347,6 +347,8 @@ func (h *Handler) agentStatus(r *http.Request, env string, base EnvironmentStatu
 type AgentJob struct {
 	Job    jobs.Job `json:"job"`
 	Action string   `json:"action"`
+	// Output is the job's output, when asked for with ?output=1 (group operations, ADR-0071).
+	Output string `json:"output,omitempty"`
 }
 
 // AgentRoutes are served only in agent mode, to the server through the tunnel.
@@ -364,7 +366,11 @@ func (h *Handler) AgentRoutes(r chi.Router, g *authz.Guard) {
 			httpjson.WriteError(w, http.StatusNotFound, httpjson.CodeNotFound, "job not found")
 			return
 		}
-		httpjson.Write(w, http.StatusOK, AgentJob{Job: j, Action: j.Action})
+		aj := AgentJob{Job: j, Action: j.Action}
+		if r.URL.Query().Get("output") == "1" {
+			aj.Output, _ = h.Jobs.Output(j.ID)
+		}
+		httpjson.Write(w, http.StatusOK, aj)
 	}))
 }
 

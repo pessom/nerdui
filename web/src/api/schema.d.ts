@@ -1961,6 +1961,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environment-groups/{id}/script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a script on every environment of a group
+         * @description Requires `host:exec` (#105, ADR-0071). A server job runs the script once on each
+         *     member as that host's own job (`POST /environments/{env}/host/script`), shows each
+         *     host's status and output (the last 16 KiB) and sets a result per member. Hosts without
+         *     `--enable-host-shell` fail. 409 when the group has no environments.
+         */
+        post: operations["runScriptOnEnvironmentGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environment-groups/{id}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a schedule on every environment of a group
+         * @description Requires `settings:write`, and `host:exec` for `host.script` (#105, ADR-0071). The
+         *     schedule (its `environment` is ignored) is created on each current member, kept and
+         *     run by that host; `backup` is refused. A member that refuses it does not stop the
+         *     others: the answer has each member's schedule or error.
+         */
+        post: operations["createEnvironmentGroupSchedules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/info": {
         parameters: {
             query?: never;
@@ -9771,6 +9821,84 @@ export interface operations {
                         job: components["schemas"]["Job"];
                         /** @description The members the job deploys to */
                         environments: string[];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    runScriptOnEnvironmentGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Up to 64 KiB */
+                    script: string;
+                    /** @description Seconds per host (0: 3600) */
+                    timeout?: number;
+                    /** @description Hosts at once (0: 10) */
+                    parallel?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Job started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: components["schemas"]["Job"];
+                        environments: string[];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    createEnvironmentGroupSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleInput"];
+            };
+        };
+        responses: {
+            /** @description The result per environment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: {
+                            environment: string;
+                            schedule?: components["schemas"]["Schedule"];
+                            error?: string;
+                        }[];
                     };
                 };
             };

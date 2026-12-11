@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,6 +110,73 @@ func TestHostScripts(t *testing.T) {
 			t.Fatalf("%s one-off ran %q", env, got)
 		}
 	}
+
+	// On a group: once, as one job showing each host's output, and as a schedule on each host.
+	_, group := apiCall(ctx, t, srv.URL, admin, http.MethodPost, "/api/v1/environment-groups",
+		map[string]any{"name": "All", "kind": "static", "environments": []string{"local", "edge"}})
+	base := fmt.Sprintf("/api/v1/environment-groups/%v", group["id"])
+	if code, _ := apiCall(ctx, t, srv.URL, ops, http.MethodPost, base+"/script", map[string]any{"script": "hostname"}); code != http.StatusForbidden {
+		t.Fatalf("group script by ops = %d", code)
+	}
+	code, started := apiCall(ctx, t, srv.URL, admin, http.MethodPost, base+"/script", map[string]any{"script": "hostname"})
+	if code != http.StatusAccepted {
+		t.Fatalf("group script = %d %v", code, started)
+	}
+	j := waitJob(ctx, t, srv.URL, admin, started["job"].(map[string]any)["id"].(string))
+	result, _ := j["result"].(map[string]any)
+	if j["status"] != "succeeded" || result["local"] != "exit code 0" || result["edge"] != "exit code 0" {
+		t.Fatalf("group script job = %v", j)
+	}
+	if out := jobOutput(t, schedules.Jobs.(*jobs.Manager), j["id"].(string)); !strings.Contains(out, "[edge]") || !strings.Contains(out, "ran hostname") {
+		t.Fatalf("group script output = %q", out)
+	}
+	<-ran
+	<-ran
+
+	if code, _ := apiCall(ctx, t, srv.URL, ops, http.MethodPost, base+"/schedules", script("nightly", "")); code != http.StatusForbidden {
+		t.Fatalf("group script schedule by ops = %d", code)
+	}
+	code, created2 := apiCall(ctx, t, srv.URL, admin, http.MethodPost, base+"/schedules", script("nightly", ""))
+	results, _ := created2["results"].([]any)
+	if code != http.StatusOK || len(results) != 2 {
+		t.Fatalf("group schedules = %d %v", code, created2)
+	}
+	for _, r := range results {
+		m := r.(map[string]any)
+		if m["error"] != nil || m["schedule"].(map[string]any)["environment"] != m["environment"] {
+			t.Fatalf("group schedule result = %v", m)
+		}
+	}
+	// A name in use on a host fails there only.
+	code, again := apiCall(ctx, t, srv.URL, admin, http.MethodPost, base+"/schedules", script("nightly", ""))
+	results, _ = again["results"].([]any)
+	if code != http.StatusOK || len(results) != 2 || !strings.Contains(fmt.Sprint(results[0].(map[string]any)["error"]), "exists") {
+		t.Fatalf("duplicate group schedules = %d %v", code, again)
+	}
+}
+
+func waitJob(ctx context.Context, t *testing.T, base string, is auth.Issued, id string) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		_, j := apiCall(ctx, t, base, is, http.MethodGet, "/api/v1/jobs/"+id, nil)
+		if j["status"] != "running" {
+			return j
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("job still running: %v", j)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func jobOutput(t *testing.T, m *jobs.Manager, id string) string {
+	t.Helper()
+	out, ok := m.Output(id)
+	if !ok {
+		t.Fatalf("job %s not found", id)
+	}
+	return out
 }
 
 // callWith is apiCall with extra request headers.

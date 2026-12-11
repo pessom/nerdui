@@ -59,7 +59,7 @@ func TestForEachLimits(t *testing.T) {
 func TestGroupDeployRetry(t *testing.T) {
 	defer func(d time.Duration) { deployRetryDelay = d }(deployRetryDelay)
 	deployRetryDelay = 0
-	d := &groupDeploy{req: GroupDeployRequest{Retries: 2}, out: io.Discard}
+	d := &groupOp{retries: 2, out: io.Discard}
 	calls := 0
 	err := d.retry(context.Background(), "edge", func(context.Context, string) error {
 		calls++
