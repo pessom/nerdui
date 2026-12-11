@@ -78,3 +78,4 @@ We record significant architectural decisions as ADRs
 | 0067 | [Vulnerability scans of images](0067-image-scans.md) | Accepted |
 | 0068 | [Safe automatic updates](0068-safe-automatic-updates.md) | Accepted |
 | 0069 | [Environment tags and groups](0069-environment-groups.md) | Accepted |
+| 0070 | [Deploying a stack to a group](0070-group-deploys.md) | Accepted |

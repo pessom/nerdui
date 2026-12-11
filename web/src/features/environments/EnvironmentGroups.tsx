@@ -10,6 +10,7 @@ import {
   Loader,
   Modal,
   MultiSelect,
+  NumberInput,
   SegmentedControl,
   Stack,
   Switch,
@@ -20,7 +21,7 @@ import {
   Textarea,
   Tooltip,
 } from "@mantine/core";
-import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconPencil, IconPlus, IconRocket, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap, unwrapEmpty } from "../../api/client";
@@ -30,18 +31,30 @@ import {
   type Environment,
   type EnvironmentGroup,
 } from "../../api/queries";
+import { useJobsPanel } from "../jobs/JobsContext";
 
 /** Every tag used by an environment, for suggestions. */
-export function knownTags(envs: Environment[]): string[] {
+function knownTags(envs: Environment[]): string[] {
   return [...new Set(envs.flatMap((e) => e.tags))].sort();
 }
 
 /** Groups of environments, static or by tags (#103, ADR-0069). */
-export function EnvironmentGroups({ envs, write }: { envs: Environment[]; write: boolean }) {
+export function EnvironmentGroups({
+  envs,
+  write,
+  deploy,
+}: {
+  envs: Environment[];
+  /** May change groups (environments:write). */
+  write: boolean;
+  /** May deploy stacks to a group (stacks:write and stacks:deploy). */
+  deploy: boolean;
+}) {
   const groups = useQuery(environmentGroupsQuery);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<EnvironmentGroup | "new">();
   const [removing, setRemoving] = useState<EnvironmentGroup>();
+  const [deploying, setDeploying] = useState<EnvironmentGroup>();
   const names = new Map(envs.map((e) => [e.id, e.name]));
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.environmentGroups });
 
@@ -79,7 +92,7 @@ export function EnvironmentGroups({ envs, write }: { envs: Environment[]; write:
               <Table.Th>Name</Table.Th>
               <Table.Th>Members by</Table.Th>
               <Table.Th>Environments</Table.Th>
-              <Table.Th w={80} />
+              <Table.Th w={110} />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -125,30 +138,44 @@ export function EnvironmentGroups({ envs, write }: { envs: Environment[]; write:
                   )}
                 </Table.Td>
                 <Table.Td>
-                  {write && (
-                    <Group gap={4} wrap="nowrap">
-                      <Tooltip label="Edit">
+                  <Group gap={4} wrap="nowrap" justify="flex-end">
+                    {deploy && (
+                      <Tooltip label="Deploy a stack">
                         <ActionIcon
                           variant="subtle"
-                          color="gray"
-                          aria-label={`Edit group ${g.name}`}
-                          onClick={() => setEditing(g)}
+                          aria-label={`Deploy a stack to ${g.name}`}
+                          disabled={g.members.length === 0}
+                          onClick={() => setDeploying(g)}
                         >
-                          <IconPencil size={16} />
+                          <IconRocket size={16} />
                         </ActionIcon>
                       </Tooltip>
-                      <Tooltip label="Remove">
-                        <ActionIcon
-                          variant="subtle"
-                          color="red"
-                          aria-label={`Remove group ${g.name}`}
-                          onClick={() => setRemoving(g)}
-                        >
-                          <IconTrash size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                    </Group>
-                  )}
+                    )}
+                    {write && (
+                      <>
+                        <Tooltip label="Edit">
+                          <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            aria-label={`Edit group ${g.name}`}
+                            onClick={() => setEditing(g)}
+                          >
+                            <IconPencil size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                        <Tooltip label="Remove">
+                          <ActionIcon
+                            variant="subtle"
+                            color="red"
+                            aria-label={`Remove group ${g.name}`}
+                            onClick={() => setRemoving(g)}
+                          >
+                            <IconTrash size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                      </>
+                    )}
+                  </Group>
                 </Table.Td>
               </Table.Tr>
             ))}
@@ -161,6 +188,7 @@ export function EnvironmentGroups({ envs, write }: { envs: Environment[]; write:
         onClose={() => setEditing(undefined)}
         onSaved={() => void refresh()}
       />
+      <DeployDialog group={deploying} names={names} onClose={() => setDeploying(undefined)} />
       <RemoveGroupDialog
         group={removing}
         onClose={() => setRemoving(undefined)}
@@ -416,6 +444,167 @@ export function TagsDialog({
               </Button>
               <Button type="submit" loading={save.isPending}>
                 Save
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+type DeployForm = {
+  stack: string;
+  namespace: string;
+  compose: string;
+  env: string;
+  prePull: boolean;
+  parallel: number;
+  retries: number;
+  removeOrphans: boolean;
+};
+
+const emptyDeploy: DeployForm = {
+  stack: "",
+  namespace: "",
+  compose: "",
+  env: "",
+  prePull: true,
+  parallel: 1,
+  retries: 1,
+  removeOrphans: false,
+};
+
+/** Deploys a stack to every environment of a group (#104, ADR-0070). */
+function DeployDialog({
+  group,
+  names,
+  onClose,
+}: {
+  group?: EnvironmentGroup;
+  names: Map<string, string>;
+  onClose: () => void;
+}) {
+  const panel = useJobsPanel();
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState<DeployForm>(emptyDeploy);
+  const set = (patch: Partial<DeployForm>) => setForm({ ...form, ...patch });
+  const start = useMutation({
+    mutationFn: (g: EnvironmentGroup) =>
+      unwrap(
+        api.POST("/api/v1/environment-groups/{id}/deploy", {
+          params: { path: { id: g.id } },
+          body: form,
+        }),
+      ),
+    onSuccess: async ({ job }) => {
+      await queryClient.invalidateQueries({ queryKey: keys.jobs });
+      close();
+      panel.open(job.id);
+    },
+  });
+  const close = () => {
+    setForm(emptyDeploy);
+    start.reset();
+    onClose();
+  };
+  return (
+    <Modal
+      opened={!!group}
+      onClose={close}
+      title={group ? `Deploy a stack to ${group.name}` : ""}
+      size="xl"
+    >
+      {group && (
+        <form
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            start.mutate(group);
+          }}
+        >
+          <Stack>
+            <Text size="sm">
+              To {group.members.map((m) => names.get(m) ?? m).join(", ")}. The stack is created on
+              each host, or its compose file replaced, then deployed.
+            </Text>
+            <Group grow align="flex-start">
+              <TextInput
+                label="Stack"
+                required
+                autoComplete="off"
+                value={form.stack}
+                onChange={(e) => set({ stack: e.currentTarget.value })}
+              />
+              <TextInput
+                label="Namespace"
+                placeholder="Each host's default"
+                autoComplete="off"
+                value={form.namespace}
+                onChange={(e) => set({ namespace: e.currentTarget.value })}
+              />
+            </Group>
+            <Textarea
+              label="Compose file"
+              required
+              autosize
+              minRows={8}
+              maxRows={20}
+              styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+              value={form.compose}
+              onChange={(e) => set({ compose: e.currentTarget.value })}
+            />
+            <Textarea
+              label=".env file"
+              description="Empty keeps the .env file of each host."
+              autosize
+              minRows={2}
+              maxRows={10}
+              styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+              value={form.env}
+              onChange={(e) => set({ env: e.currentTarget.value })}
+            />
+            <Group grow align="flex-start">
+              <NumberInput
+                label="Hosts at once"
+                min={1}
+                max={10}
+                value={form.parallel}
+                onChange={(v) => set({ parallel: typeof v === "number" ? v : 1 })}
+              />
+              <NumberInput
+                label="Retries per host"
+                description="10 seconds apart"
+                min={0}
+                max={5}
+                value={form.retries}
+                onChange={(v) => set({ retries: typeof v === "number" ? v : 0 })}
+              />
+            </Group>
+            <Switch
+              label="Pull images on every host before deploying"
+              checked={form.prePull}
+              onChange={(e) => set({ prePull: e.currentTarget.checked })}
+            />
+            <Switch
+              label="Remove containers of services no longer in the file"
+              checked={form.removeOrphans}
+              onChange={(e) => set({ removeOrphans: e.currentTarget.checked })}
+            />
+            {start.isError && (
+              <Alert color="red" title="Cannot deploy">
+                {start.error.message}
+              </Alert>
+            )}
+            <Group justify="flex-end">
+              <Button variant="default" onClick={close}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                loading={start.isPending}
+                disabled={!form.stack.trim() || !form.compose.trim()}
+              >
+                Deploy
               </Button>
             </Group>
           </Stack>

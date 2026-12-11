@@ -13,6 +13,10 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   Environments page, and group them on its new Groups tab, by tags (any or all of them) or by
   choosing environments. Each group lists its members now; hosts tagged later join at once.
   `PUT /api/v1/environments/<env>/tags`, `/api/v1/environment-groups`.
+- Deploying a stack to a group (#104, ADR-0070): on the Groups tab, send a compose file (and
+  optionally a `.env` file) to every host of a group and deploy it, as one job with a result per
+  host. Images can be pulled on every host first; hosts are handled one or several at a time,
+  and failed steps are retried. `POST /api/v1/environment-groups/<id>/deploy`.
 
 ### Upgrade notes
 

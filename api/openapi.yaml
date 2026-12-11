@@ -2327,6 +2327,43 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environment-groups/{id}/deploy:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      tags: [environments, stacks]
+      operationId: deployToEnvironmentGroup
+      summary: Deploy a stack to every environment of a group
+      description: |
+        Requires `stacks:deploy` and `stacks:write` (#104, ADR-0070). A job on the server
+        creates the stack on each member, or replaces its compose file (and .env file when
+        given), optionally pulls the images on every member first, then deploys
+        (`compose up` with pull). Each member's result is in the job's `result`; the job fails
+        when a member failed. 409 when the group has no environments.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupDeployRequest" }
+      responses:
+        "202":
+          description: Job started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job, environments]
+                properties:
+                  job: { $ref: "#/components/schemas/Job" }
+                  environments:
+                    type: array
+                    items: { type: string }
+                    description: The members the job deploys to
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/info:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -6153,6 +6190,18 @@ components:
         createdBy: { type: string }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    GroupDeployRequest:
+      type: object
+      required: [stack, compose]
+      properties:
+        stack: { type: string, description: Stack name on each host }
+        namespace: { type: string, description: "Empty for each environment's default namespace" }
+        compose: { type: string, description: Content of the compose file }
+        env: { type: string, description: "Content of the .env file; empty keeps the hosts' .env files" }
+        prePull: { type: boolean, description: Pull the images on every host before any host deploys }
+        parallel: { type: integer, minimum: 1, maximum: 10, default: 1, description: Hosts handled at once }
+        retries: { type: integer, minimum: 0, maximum: 5, default: 0, description: Retries of a failed step on a host, 10 s apart }
+        removeOrphans: { type: boolean }
     Enrolment:
       type: object
       required: [token, expiresAt]

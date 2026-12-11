@@ -105,7 +105,11 @@ function EnvironmentsPage() {
             <Tabs.Tab value="groups">Groups</Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel value="groups">
-            <EnvironmentGroups envs={envs.data} write={write} />
+            <EnvironmentGroups
+              envs={envs.data}
+              write={write}
+              deploy={allows(session, "stacks:write") && allows(session, "stacks:deploy")}
+            />
           </Tabs.Panel>
           <Tabs.Panel value="environments">
             <Table striped verticalSpacing="xs">

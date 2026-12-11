@@ -47,6 +47,7 @@ func (h *Handler) environmentGroupRoutes(r chi.Router, g *authz.Guard) {
 	r.Method(http.MethodGet, "/environment-groups/{id}", g.Protect(authz.SystemRead, h.getEnvironmentGroup))
 	r.Method(http.MethodPut, "/environment-groups/{id}", g.Protect(authz.EnvironmentsWrite, h.updateEnvironmentGroup))
 	r.Method(http.MethodDelete, "/environment-groups/{id}", g.Protect(authz.EnvironmentsWrite, h.deleteEnvironmentGroup))
+	r.Method(http.MethodPost, "/environment-groups/{id}/deploy", g.Protect(authz.StacksDeploy, h.deployGroup(g)))
 }
 
 func (h *Handler) groupsOrFail(w http.ResponseWriter) bool {
