@@ -112,6 +112,7 @@ func (h *Handler) environmentSelfRoutes(r chi.Router, g *authz.Guard) {
 	r.Method(http.MethodPatch, "/", g.Protect(authz.EnvironmentsWrite, h.updateEnvironment))
 	r.Method(http.MethodDelete, "/", g.Protect(authz.EnvironmentsWrite, h.deleteEnvironment))
 	r.Method(http.MethodPost, "/enrolment", g.Protect(authz.EnvironmentsWrite, h.newEnrolment))
+	r.Method(http.MethodPut, "/tags", g.Protect(authz.EnvironmentsWrite, h.putEnvironmentTags))
 }
 
 func (h *Handler) envStoreOrFail(w http.ResponseWriter) bool {
@@ -238,6 +239,11 @@ func (h *Handler) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErr(w, r, h.Logger, err)
 		return
 	}
+	if h.Groups != nil {
+		if err := h.Groups.ForgetEnvironment(r.Context(), e.ID); err != nil {
+			h.Logger.Warn("forget the tags and groups of a removed environment", "environment", e.ID, "error", err)
+		}
+	}
 	// Removing the environment revokes the agent's key: close its tunnel.
 	if h.Agents != nil {
 		h.Agents.Disconnect(e.ID)
@@ -311,6 +317,7 @@ func (h *Handler) remoteStatus(w http.ResponseWriter, r *http.Request, e *enviro
 			resp.Status, resp.Error = StatusUnavailable, err.Error()
 		}
 	}
+	h.statusTags(r.Context(), &resp)
 	httpjson.Write(w, http.StatusOK, resp)
 }
 

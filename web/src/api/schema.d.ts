@@ -1857,6 +1857,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environments/{env}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the tags of an environment
+         * @description Requires `environments:write`. Tags select environments for dynamic groups (#103,
+         *     ADR-0069); the local environment can be tagged too.
+         */
+        put: operations["setEnvironmentTags"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environment-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List groups of environments
+         * @description Requires `system:read`. Each group lists its current members (#103, ADR-0069).
+         */
+        get: operations["listEnvironmentGroups"];
+        put?: never;
+        /**
+         * Create a group of environments
+         * @description Requires `environments:write`.
+         */
+        post: operations["createEnvironmentGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/environment-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a group of environments
+         * @description Requires `system:read`.
+         */
+        get: operations["getEnvironmentGroup"];
+        /**
+         * Change a group of environments
+         * @description Requires `environments:write`.
+         */
+        put: operations["updateEnvironmentGroup"];
+        post?: never;
+        /**
+         * Remove a group of environments
+         * @description Requires `environments:write`. The environments are not changed.
+         */
+        delete: operations["deleteEnvironmentGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/info": {
         parameters: {
             query?: never;
@@ -4906,6 +4984,8 @@ export interface components {
             kind: "local" | "agent";
             defaultNamespace: string;
             agent?: components["schemas"]["AgentInfo"];
+            /** @description Tags for dynamic groups (ADR-0069) */
+            tags: string[];
         };
         /** @description The agent of a remote environment. */
         AgentInfo: {
@@ -4924,6 +5004,44 @@ export interface components {
             name: string;
             /** @description Empty for `default` */
             defaultNamespace?: string;
+        };
+        EnvironmentTags: {
+            /** @description Lowercase letters, digits and `. _ : = -`, not starting with a sign; uppercase is lowercased, duplicates are dropped */
+            tags: string[];
+        };
+        EnvironmentGroupRequest: {
+            /** @description Unique */
+            name: string;
+            description?: string;
+            /**
+             * @description `static`: the chosen environments; `dynamic`: the environments with the tags
+             * @enum {string}
+             */
+            kind: "static" | "dynamic";
+            /** @description Environment IDs of a static group */
+            environments?: string[];
+            /** @description Tags of a dynamic group, at least one */
+            tags?: string[];
+            /** @description Dynamic groups: environments need every tag, not one */
+            matchAll?: boolean;
+        };
+        EnvironmentGroup: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            kind: "static" | "dynamic";
+            environments: string[];
+            tags: string[];
+            matchAll: boolean;
+            /** @description The existing environments in the group now */
+            members: string[];
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         Enrolment: {
             /** @description Shown once */
@@ -9382,6 +9500,168 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setEnvironmentTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentTags"];
+            };
+        };
+        responses: {
+            /** @description The tags, normalized */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentTags"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listEnvironmentGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: components["schemas"]["EnvironmentGroup"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createEnvironmentGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description The group */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentGroup"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getEnvironmentGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentGroup"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateEnvironmentGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description The group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentGroup"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteEnvironmentGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

@@ -84,6 +84,18 @@ sudo systemctl disable --now nerdui-agent
 To connect the host again, create a new token (**New token**, or a new environment) and run
 `nerdui agent join` again.
 
+## Tags and groups
+
+Tag environments on the **Environments** page (the tag button of a row), the local one too:
+for example `prod`, `edge` or `region=eu`. On the **Groups** tab, group them:
+
+- **By tags**: every environment with the group's tags is a member, also hosts tagged later.
+  Choose whether an environment needs any of the tags or all of them.
+- **Chosen environments**: a fixed list.
+
+Each group shows its members now. Removing an environment removes it from its groups. See
+[ADR-0069](adr/0069-environment-groups.md).
+
 ## Settings and schedules of a remote host
 
 A remote host keeps its own items in the agent's database, and the agent runs them, also while

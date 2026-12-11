@@ -77,3 +77,4 @@ We record significant architectural decisions as ADRs
 | 0066 | [Browsing registries](0066-registry-browser.md) | Accepted |
 | 0067 | [Vulnerability scans of images](0067-image-scans.md) | Accepted |
 | 0068 | [Safe automatic updates](0068-safe-automatic-updates.md) | Accepted |
+| 0069 | [Environment tags and groups](0069-environment-groups.md) | Accepted |

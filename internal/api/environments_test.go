@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -669,8 +670,8 @@ func TestListEnvironments(t *testing.T) {
 	if rec.Code != http.StatusOK || len(got.Environments) != 1 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	want := Environment{ID: "local", Name: "Local host", Kind: "local", DefaultNamespace: "default"}
-	if got.Environments[0] != want {
+	want := Environment{ID: "local", Name: "Local host", Kind: "local", DefaultNamespace: "default", Tags: []string{}}
+	if !reflect.DeepEqual(got.Environments[0], want) {
 		t.Errorf("got %+v, want %+v", got.Environments[0], want)
 	}
 }

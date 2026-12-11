@@ -2214,6 +2214,119 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/tags:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    put:
+      tags: [environments]
+      operationId: setEnvironmentTags
+      summary: Replace the tags of an environment
+      description: |
+        Requires `environments:write`. Tags select environments for dynamic groups (#103,
+        ADR-0069); the local environment can be tagged too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnvironmentTags" }
+      responses:
+        "200":
+          description: The tags, normalized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvironmentTags" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environment-groups:
+    get:
+      tags: [environments]
+      operationId: listEnvironmentGroups
+      summary: List groups of environments
+      description: Requires `system:read`. Each group lists its current members (#103, ADR-0069).
+      responses:
+        "200":
+          description: Groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups:
+                    type: array
+                    items: { $ref: "#/components/schemas/EnvironmentGroup" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [environments]
+      operationId: createEnvironmentGroup
+      summary: Create a group of environments
+      description: Requires `environments:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnvironmentGroupRequest" }
+      responses:
+        "201":
+          description: The group
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvironmentGroup" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/environment-groups/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      tags: [environments]
+      operationId: getEnvironmentGroup
+      summary: Get a group of environments
+      description: Requires `system:read`.
+      responses:
+        "200":
+          description: The group
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvironmentGroup" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [environments]
+      operationId: updateEnvironmentGroup
+      summary: Change a group of environments
+      description: Requires `environments:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnvironmentGroupRequest" }
+      responses:
+        "200":
+          description: The group
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvironmentGroup" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [environments]
+      operationId: deleteEnvironmentGroup
+      summary: Remove a group of environments
+      description: Requires `environments:write`. The environments are not changed.
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/info:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -5964,13 +6077,17 @@ components:
         errorAt: { type: string, format: date-time }
     Environment:
       type: object
-      required: [id, name, kind, defaultNamespace]
+      required: [id, name, kind, defaultNamespace, tags]
       properties:
         id: { type: string, examples: ["local"] }
         name: { type: string }
         kind: { type: string, enum: [local, agent], description: "`agent` for remote environments (ADR-0062)" }
         defaultNamespace: { type: string }
         agent: { $ref: "#/components/schemas/AgentInfo" }
+        tags:
+          type: array
+          items: { type: string }
+          description: Tags for dynamic groups (ADR-0069)
     AgentInfo:
       type: object
       description: The agent of a remote environment.
@@ -5990,6 +6107,52 @@ components:
           description: "For creation: 1–32 lowercase letters, digits and dashes; not `local`"
         name: { type: string, maxLength: 100 }
         defaultNamespace: { type: string, description: "Empty for `default`" }
+    EnvironmentTags:
+      type: object
+      required: [tags]
+      properties:
+        tags:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 63 }
+          description: "Lowercase letters, digits and `. _ : = -`, not starting with a sign; uppercase is lowercased, duplicates are dropped"
+    EnvironmentGroupRequest:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, maxLength: 100, description: Unique, ignoring case }
+        description: { type: string, maxLength: 500 }
+        kind:
+          type: string
+          enum: [static, dynamic]
+          description: "`static`: the chosen environments; `dynamic`: the environments with the tags"
+        environments:
+          type: array
+          items: { type: string }
+          description: Environment IDs of a static group
+        tags:
+          type: array
+          items: { type: string }
+          description: Tags of a dynamic group, at least one
+        matchAll: { type: boolean, description: "Dynamic groups: environments need every tag, not one" }
+    EnvironmentGroup:
+      type: object
+      required: [id, name, description, kind, environments, tags, matchAll, members, createdBy, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        description: { type: string }
+        kind: { type: string, enum: [static, dynamic] }
+        environments: { type: array, items: { type: string } }
+        tags: { type: array, items: { type: string } }
+        matchAll: { type: boolean }
+        members:
+          type: array
+          items: { type: string }
+          description: The existing environments in the group now
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     Enrolment:
       type: object
       required: [token, expiresAt]

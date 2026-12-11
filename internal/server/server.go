@@ -28,6 +28,7 @@ import (
 	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
+	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/gitstacks"
 	"github.com/pessom/nerdui/internal/hostmetrics"
@@ -113,6 +114,8 @@ type Config struct {
 	EnvStore    api.EnvironmentStore
 	Agents      *agent.Hub
 	Fingerprint func() string
+	// EnvGroups keeps environment tags and groups (#103, ADR-0069); nil disables them.
+	EnvGroups *envgroups.Service
 	// Agent serves nerdui in agent mode (ADR-0062): only the API, to the server through the
 	// tunnel, which has authorized every request already. Auth is not used.
 	Agent  bool
@@ -178,7 +181,7 @@ func New(cfg Config) http.Handler {
 		Backup: cfg.Backup, Schedules: cfg.Schedules, Variables: cfg.Variables,
 		VolumeBackups: cfg.VolumeBackups, Templates: cfg.Templates,
 		HostMetrics: cfg.HostMetrics, BuildDir: cfg.BuildDir,
-		EnvStore: cfg.EnvStore, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
+		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
 	}
 	if cfg.Agent {
 		guard = authz.NewGuard(cfg.Authorizer, auth.SubjectFromRequest, cfg.Logger)

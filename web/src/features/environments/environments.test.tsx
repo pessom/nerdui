@@ -1,17 +1,24 @@
 // SPDX-FileCopyrightText: 2026 The nerdui Authors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, signedIn } from "../../test/render";
 import { SilentWebSocket, envStatus, fakeApi, json, viewerSession } from "../../test/server";
 
-const local = { id: "local", name: "Local host", kind: "local", defaultNamespace: "default" };
+const local = {
+  id: "local",
+  name: "Local host",
+  kind: "local",
+  defaultNamespace: "default",
+  tags: ["prod"],
+};
 const edge = {
   id: "edge",
   name: "Edge host",
   kind: "agent",
   defaultNamespace: "default",
+  tags: [] as string[],
   agent: {
     enrolled: true,
     online: false,
@@ -191,5 +198,84 @@ describe("environments", () => {
     expect(await screen.findByRole("button", { name: "Add environment" })).toBeInTheDocument();
     // Pages of an environment are not offered.
     expect(screen.queryByRole("link", { name: "Containers" })).not.toBeInTheDocument();
+  });
+  it("tags environments and groups them (#103)", async () => {
+    let list = [local, edge];
+    const groups = [
+      {
+        id: 1,
+        name: "Production",
+        description: "",
+        kind: "dynamic",
+        environments: [],
+        tags: ["prod"],
+        matchAll: false,
+        members: ["local"],
+        createdBy: "admin",
+        createdAt: "2027-03-01T10:00:00Z",
+        updatedAt: "2027-03-01T10:00:00Z",
+      },
+    ];
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: list }),
+      "PUT /api/v1/environments/edge/tags": (c) => {
+        const body = c.body as { tags: string[] };
+        list = [local, { ...edge, tags: body.tags }];
+        return json(200, body);
+      },
+      "GET /api/v1/environment-groups": () => json(200, { groups }),
+      "POST /api/v1/environment-groups": (c) =>
+        json(201, { ...groups[0], ...(c.body as object), id: 2, members: ["edge"] }),
+      "DELETE /api/v1/environment-groups/1": () => new Response(null, { status: 204 }),
+    });
+    renderApp("/environments");
+
+    const table = await screen.findByRole("table");
+    const localRow = within(table).getByText("Local host").closest("tr")!;
+    expect(within(localRow).getByText("prod")).toBeInTheDocument();
+    const edgeRow = within(table).getByText("Edge host").closest("tr")!;
+    fireEvent.click(within(edgeRow).getByRole("button", { name: "Tags of Edge host" }));
+    const tagsDialog = await screen.findByRole("dialog", { name: "Tags of Edge host" });
+    const input = within(tagsDialog).getByLabelText<HTMLInputElement>(/^Tags/);
+    // Mantine takes typing only into the focused input.
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "dmz" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(within(tagsDialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ tags: ["dmz"] }),
+    );
+    expect(await within(edgeRow).findByText("dmz")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Groups" }));
+    const groupTable = await screen.findByRole("table");
+    const prodRow = within(groupTable).getByText("Production").closest("tr")!;
+    expect(within(prodRow).getByText("any of")).toBeInTheDocument();
+    expect(within(prodRow).getByText("Local host")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add group" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add group" });
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "Edge" } });
+    fireEvent.click(within(dialog).getByText("Chosen environments"));
+    const envs = within(dialog).getByLabelText("Environments");
+    fireEvent.click(envs);
+    fireEvent.click(await screen.findByRole("option", { name: "Edge host", hidden: true }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+        name: "Edge",
+        description: "",
+        kind: "static",
+        environments: ["edge"],
+        tags: [],
+        matchAll: false,
+      }),
+    );
+
+    fireEvent.click(within(prodRow).getByRole("button", { name: "Remove group Production" }));
+    const confirm = await screen.findByRole("dialog", { name: "Remove group Production?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
   });
 });

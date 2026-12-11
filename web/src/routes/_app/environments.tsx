@@ -14,13 +14,22 @@ import {
   Modal,
   Stack,
   Table,
+  Tabs,
   Text,
   TextInput,
   Title,
   Tooltip,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconCheck, IconCopy, IconKey, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconCopy,
+  IconKey,
+  IconPencil,
+  IconPlus,
+  IconTag,
+  IconTrash,
+} from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -28,6 +37,7 @@ import { api, unwrap, unwrapEmpty } from "../../api/client";
 import { environmentsQuery, keys, type Enrolment, type Environment } from "../../api/queries";
 import { RouterAnchor } from "../../components/RouterAnchor";
 import { Time } from "../../components/Time";
+import { EnvironmentGroups, TagsDialog } from "../../features/environments/EnvironmentGroups";
 import { agentState, joinCommand } from "../../features/environments/agent";
 import { docsUrl } from "../../lib/docs";
 import { allows } from "../../lib/permissions";
@@ -45,6 +55,7 @@ function EnvironmentsPage() {
   const [adding, add] = useDisclosure();
   const [editing, setEditing] = useState<Environment>();
   const [removing, setRemoving] = useState<Environment>();
+  const [tagging, setTagging] = useState<Environment>();
   const [enrolment, setEnrolment] = useState<{ env: Environment; enrolment: Enrolment }>();
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.environments });
 
@@ -88,90 +99,126 @@ function EnvironmentsPage() {
         </Alert>
       )}
       {envs.data && (
-        <Table striped verticalSpacing="xs">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Name</Table.Th>
-              <Table.Th>ID</Table.Th>
-              <Table.Th>Status</Table.Th>
-              <Table.Th>Agent version</Table.Th>
-              <Table.Th>Last seen</Table.Th>
-              <Table.Th w={110} />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {envs.data.map((e) => {
-              const state = agentState(e);
-              return (
-                <Table.Tr key={e.id}>
-                  <Table.Td>
-                    <RouterAnchor to="/env/$env" params={{ env: e.id }} size="sm" fw={500}>
-                      {e.name}
-                    </RouterAnchor>
-                  </Table.Td>
-                  <Table.Td>
-                    <Code>{e.id}</Code>
-                  </Table.Td>
-                  <Table.Td>
-                    <Badge variant="light" color={state.color}>
-                      {state.label}
-                    </Badge>
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size="sm">{e.agent?.version || "—"}</Text>
-                  </Table.Td>
-                  <Table.Td>
-                    {e.agent?.online ? (
-                      <Text size="sm">now</Text>
-                    ) : e.agent?.lastSeenAt ? (
-                      <Time value={e.agent.lastSeenAt} />
-                    ) : (
-                      <Text size="sm">—</Text>
-                    )}
-                  </Table.Td>
-                  <Table.Td>
-                    {write && e.kind === "agent" && (
-                      <Group gap={4} wrap="nowrap">
-                        <Tooltip label="New enrolment token">
-                          <ActionIcon
-                            variant="subtle"
-                            color="gray"
-                            aria-label={`New token for ${e.name}`}
-                            loading={newToken.isPending && newToken.variables?.id === e.id}
-                            onClick={() => newToken.mutate(e)}
-                          >
-                            <IconKey size={16} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label="Edit">
-                          <ActionIcon
-                            variant="subtle"
-                            color="gray"
-                            aria-label={`Edit ${e.name}`}
-                            onClick={() => setEditing(e)}
-                          >
-                            <IconPencil size={16} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label="Remove">
-                          <ActionIcon
-                            variant="subtle"
-                            color="red"
-                            aria-label={`Remove ${e.name}`}
-                            onClick={() => setRemoving(e)}
-                          >
-                            <IconTrash size={16} />
-                          </ActionIcon>
-                        </Tooltip>
-                      </Group>
-                    )}
-                  </Table.Td>
+        <Tabs defaultValue="environments" keepMounted={false}>
+          <Tabs.List mb="md">
+            <Tabs.Tab value="environments">Environments</Tabs.Tab>
+            <Tabs.Tab value="groups">Groups</Tabs.Tab>
+          </Tabs.List>
+          <Tabs.Panel value="groups">
+            <EnvironmentGroups envs={envs.data} write={write} />
+          </Tabs.Panel>
+          <Tabs.Panel value="environments">
+            <Table striped verticalSpacing="xs">
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Name</Table.Th>
+                  <Table.Th>ID</Table.Th>
+                  <Table.Th>Status</Table.Th>
+                  <Table.Th>Tags</Table.Th>
+                  <Table.Th>Agent version</Table.Th>
+                  <Table.Th>Last seen</Table.Th>
+                  <Table.Th w={140} />
                 </Table.Tr>
-              );
-            })}
-          </Table.Tbody>
-        </Table>
+              </Table.Thead>
+              <Table.Tbody>
+                {envs.data.map((e) => {
+                  const state = agentState(e);
+                  return (
+                    <Table.Tr key={e.id}>
+                      <Table.Td>
+                        <RouterAnchor to="/env/$env" params={{ env: e.id }} size="sm" fw={500}>
+                          {e.name}
+                        </RouterAnchor>
+                      </Table.Td>
+                      <Table.Td>
+                        <Code>{e.id}</Code>
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge variant="light" color={state.color}>
+                          {state.label}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>
+                        <Group gap={4}>
+                          {e.tags.map((t) => (
+                            <Badge key={t} variant="outline" size="sm">
+                              {t}
+                            </Badge>
+                          ))}
+                        </Group>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="sm">{e.agent?.version || "—"}</Text>
+                      </Table.Td>
+                      <Table.Td>
+                        {e.agent?.online ? (
+                          <Text size="sm">now</Text>
+                        ) : e.agent?.lastSeenAt ? (
+                          <Time value={e.agent.lastSeenAt} />
+                        ) : (
+                          <Text size="sm">—</Text>
+                        )}
+                      </Table.Td>
+                      <Table.Td>
+                        {write && (
+                          <Group gap={4} wrap="nowrap" justify="flex-end">
+                            <Tooltip label="Tags">
+                              <ActionIcon
+                                variant="subtle"
+                                color="gray"
+                                aria-label={`Tags of ${e.name}`}
+                                onClick={() => setTagging(e)}
+                              >
+                                <IconTag size={16} />
+                              </ActionIcon>
+                            </Tooltip>
+                            {e.kind === "agent" && (
+                              <>
+                                <Tooltip label="New enrolment token">
+                                  <ActionIcon
+                                    variant="subtle"
+                                    color="gray"
+                                    aria-label={`New token for ${e.name}`}
+                                    loading={newToken.isPending && newToken.variables?.id === e.id}
+                                    onClick={() => newToken.mutate(e)}
+                                  >
+                                    <IconKey size={16} />
+                                  </ActionIcon>
+                                </Tooltip>
+                                <Tooltip label="Edit">
+                                  <ActionIcon
+                                    variant="subtle"
+                                    color="gray"
+                                    aria-label={`Edit ${e.name}`}
+                                    onClick={() => setEditing(e)}
+                                  >
+                                    <IconPencil size={16} />
+                                  </ActionIcon>
+                                </Tooltip>
+                                <Tooltip label="Remove">
+                                  <ActionIcon
+                                    variant="subtle"
+                                    color="red"
+                                    aria-label={`Remove ${e.name}`}
+                                    onClick={() => setRemoving(e)}
+                                  >
+                                    <IconTrash size={16} />
+                                  </ActionIcon>
+                                </Tooltip>
+                              </>
+                            )}
+                          </Group>
+                        )}
+                      </Table.Td>
+                    </Table.Tr>
+                  );
+                })}
+              </Table.Tbody>
+            </Table>
+          </Tabs.Panel>
+        </Tabs>
       )}
+      <TagsDialog env={tagging} envs={envs.data ?? []} onClose={() => setTagging(undefined)} />
       <EnvironmentDialog
         opened={adding || !!editing}
         env={editing}

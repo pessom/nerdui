@@ -26,6 +26,7 @@ import (
 	"github.com/pessom/nerdui/internal/autoheal"
 	"github.com/pessom/nerdui/internal/backup"
 	"github.com/pessom/nerdui/internal/config"
+	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/events"
 	"github.com/pessom/nerdui/internal/gitstacks"
@@ -322,9 +323,10 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	defer cancelStreams()
 	// Remote environments connect through agents (#69, #70, ADR-0062); an agent has none.
 	var (
-		agents   *agent.Hub
-		envStore api.EnvironmentStore
-		ui       = web.Dist()
+		agents    *agent.Hub
+		envStore  api.EnvironmentStore
+		envGroups *envgroups.Service
+		ui        = web.Dist()
 	)
 	if agentMode {
 		ui = nil
@@ -339,6 +341,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 				}
 			}}
 		envStore = st.Write()
+		envGroups = &envgroups.Service{Store: st}
 	}
 	var eventHistory api.EventHistory
 	if cfg.EventsRetention > 0 {
@@ -364,7 +367,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			ImageUpdates:  imageUpdates,
 			AutoUpdates:   autoUpdates,
 			Notifications: st.Write(), Notifier: notifier, Audit: auditLog,
-			EnvStore: envStore, Agents: agents, Fingerprint: func() string { return fingerprint },
+			EnvStore: envStore, EnvGroups: envGroups, Agents: agents, Fingerprint: func() string { return fingerprint },
 			Agent:  agentMode,
 			Logger: logger,
 		}),

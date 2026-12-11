@@ -19,6 +19,7 @@ import (
 	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
+	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/gitstacks"
 	"github.com/pessom/nerdui/internal/hostcheck"
@@ -95,6 +96,8 @@ type Handler struct {
 	// disables remote environments.
 	EnvStore EnvironmentStore
 	Agents   *agent.Hub
+	// Groups keeps environment tags and groups (#103, ADR-0069); nil disables them.
+	Groups *envgroups.Service
 	// Fingerprint returns the SHA-256 of the server's self-signed certificate for enrolment
 	// commands; nil or "" when agents verify the certificate with CAs.
 	Fingerprint func() string
@@ -118,6 +121,7 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 	h.hostMetricRoutes(r, g)
 	r.Method(http.MethodGet, "/compose-schema", g.Protect(authz.StacksRead, h.composeSchema))
 	h.environmentRoutes(r, g)
+	h.environmentGroupRoutes(r, g)
 	r.Route("/environments/{env}", func(r chi.Router) {
 		r.Use(h.resolveEnv)
 		h.environmentSelfRoutes(r, g)
@@ -236,6 +240,8 @@ type Environment struct {
 	DefaultNamespace string `json:"defaultNamespace"`
 	// Agent is set for remote environments (ADR-0062).
 	Agent *AgentInfo `json:"agent,omitempty"`
+	// Tags select the environment for dynamic groups (#103, ADR-0069).
+	Tags []string `json:"tags"`
 }
 
 // EnvironmentStatus adds live connectivity information.
@@ -267,7 +273,7 @@ const (
 )
 
 func toAPI(e *environment.Environment) Environment {
-	return Environment{ID: e.ID, Name: e.Name, Kind: e.Kind, DefaultNamespace: e.DefaultNamespace}
+	return Environment{ID: e.ID, Name: e.Name, Kind: e.Kind, DefaultNamespace: e.DefaultNamespace, Tags: []string{}}
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -285,6 +291,10 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		for _, e := range stored {
 			out = append(out, h.remoteAPI(e))
 		}
+	}
+	if err := h.withTags(r.Context(), out); err != nil {
+		httpjson.WriteErr(w, r, h.Logger, err)
+		return
 	}
 	httpjson.Write(w, http.StatusOK, map[string]any{"environments": out})
 }
@@ -312,6 +322,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 			Path: v.Nerdctl.Path, Version: v.Nerdctl.Version,
 		})
 	}
+	h.statusTags(r.Context(), &resp)
 	httpjson.Write(w, http.StatusOK, resp)
 }
 
