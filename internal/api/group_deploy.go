@@ -228,7 +228,7 @@ func (d *groupDeploy) run(ctx context.Context, group string, members []string, o
 // forEach calls fn for each item, at most n at a time, and stops starting new ones once ctx
 // is done.
 func forEach(ctx context.Context, items []string, n int, fn func(string)) {
-	sem := make(chan struct{}, n)
+	sem := make(chan struct{}, min(max(n, 1), maxDeployParallel))
 	var wg sync.WaitGroup
 	for _, it := range items {
 		select {
