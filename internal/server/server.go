@@ -29,6 +29,7 @@ import (
 	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
+	"github.com/pessom/nerdui/internal/configs"
 	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/gitstacks"
@@ -119,6 +120,10 @@ type Config struct {
 	Fingerprint func() string
 	// EnvGroups keeps environment tags and groups (#103, ADR-0069); nil disables them.
 	EnvGroups *envgroups.Service
+	// Configs keeps the configs of hosts (#106, ADR-0072); nil disables them. ConfigsDir is
+	// where this host keeps the configs delivered to it; empty disables writing them.
+	Configs    *configs.Service
+	ConfigsDir string
 	// Agent serves nerdui in agent mode (ADR-0062): only the API, to the server through the
 	// tunnel, which has authorized every request already. Auth is not used.
 	Agent  bool
@@ -184,7 +189,8 @@ func New(cfg Config) http.Handler {
 		Backup: cfg.Backup, Schedules: cfg.Schedules, Variables: cfg.Variables,
 		VolumeBackups: cfg.VolumeBackups, Templates: cfg.Templates,
 		HostMetrics: cfg.HostMetrics, BuildDir: cfg.BuildDir,
-		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, RunScript: cfg.RunScript, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
+		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, RunScript: cfg.RunScript,
+		Configs: cfg.Configs, ConfigsDir: configs.Dir{Path: cfg.ConfigsDir}, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
 	}
 	if cfg.Agent {
 		// The server checked the user's permissions; it says whether they include host:exec.

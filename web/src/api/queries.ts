@@ -9,6 +9,8 @@ export type EnvironmentStatus = components["schemas"]["EnvironmentStatus"];
 export type Environment = components["schemas"]["Environment"];
 export type Enrolment = components["schemas"]["Enrolment"];
 export type EnvironmentGroup = components["schemas"]["EnvironmentGroup"];
+export type Config = components["schemas"]["Config"];
+export type ConfigFile = components["schemas"]["ConfigFile"];
 export type VersionResponse = components["schemas"]["VersionResponse"];
 
 /** Query keys. Everything of an environment lives under ["env", id] (invalidated by events). */
@@ -21,6 +23,7 @@ export const keys = {
   version: ["version"] as const,
   environments: ["environments"] as const,
   environmentGroups: ["environment-groups"] as const,
+  configs: ["configs"] as const,
   env: (env: string) => ["env", env] as const,
   envStatus: (env: string) => ["env", env, "status"] as const,
   envInfo: (env: string) => ["env", env, "info"] as const,
@@ -74,6 +77,12 @@ export const environmentsQuery = queryOptions({
   queryKey: keys.environments,
   queryFn: async () => (await unwrap(api.GET("/api/v1/environments"))).environments,
   staleTime: 5 * 60_000,
+});
+
+/** Configs the server delivers to hosts (#106, ADR-0072). */
+export const configsQuery = queryOptions({
+  queryKey: keys.configs,
+  queryFn: async () => (await unwrap(api.GET("/api/v1/configs"))).configs,
 });
 
 /** Groups of environments with their members (#103, ADR-0069). */

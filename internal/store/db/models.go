@@ -66,6 +66,22 @@ type BackupTarget struct {
 	UpdatedAt int64
 }
 
+type Config struct {
+	ID          int64
+	Name        string
+	Description string
+	CreatedBy   string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type ConfigFile struct {
+	ConfigID int64
+	Path     string
+	Content  []byte
+	Mode     int64
+}
+
 type Environment struct {
 	ID               string
 	Name             string

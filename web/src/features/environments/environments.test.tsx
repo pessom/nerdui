@@ -410,4 +410,82 @@ describe("environments", () => {
     expect(await within(dialog).findByText("scripts on the host are off")).toBeInTheDocument();
     expect(within(dialog).getByText(/Local host:/)).toHaveTextContent("Local host: created");
   });
+  it("keeps configs and delivers them to a group (#106)", async () => {
+    const nginx = {
+      id: 7,
+      name: "nginx",
+      description: "",
+      files: [{ path: "site.conf", size: 9, mode: 420 }],
+      createdBy: "admin",
+      createdAt: "2027-03-01T10:00:00Z",
+      updatedAt: "2027-03-01T10:00:00Z",
+    };
+    const group = {
+      id: 1,
+      name: "Production",
+      description: "",
+      kind: "static",
+      environments: ["local"],
+      tags: [],
+      matchAll: false,
+      members: ["local"],
+      createdBy: "admin",
+      createdAt: "2027-03-01T10:00:00Z",
+      updatedAt: "2027-03-01T10:00:00Z",
+    };
+    const job = {
+      id: "j3",
+      kind: "config.deliver",
+      title: "Deliver config nginx to group Production",
+      environment: "",
+      status: "running",
+      startedAt: "2027-03-01T10:00:00Z",
+    };
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: [local, edge] }),
+      "GET /api/v1/configs": () => json(200, { configs: [nginx] }),
+      "GET /api/v1/configs/7": () =>
+        json(200, {
+          ...nginx,
+          content: [{ path: "site.conf", content: btoa("server {}"), mode: 420 }],
+        }),
+      "PUT /api/v1/configs/7": (c) => json(200, { ...nginx, ...(c.body as object) }),
+      "POST /api/v1/configs": (c) => json(201, { ...nginx, ...(c.body as object), id: 8 }),
+      "GET /api/v1/environment-groups": () => json(200, { groups: [group] }),
+      "POST /api/v1/configs/7/deliver": () => json(202, { job, environments: ["local"] }),
+      "GET /api/v1/jobs": () => json(200, { jobs: [job] }),
+    });
+    renderApp("/environments");
+    fireEvent.click(await screen.findByRole("tab", { name: "Configs" }));
+    const table = await screen.findByRole("table", { name: "Configs" });
+    expect(within(table).getByText("site.conf (9 B)")).toBeInTheDocument();
+
+    // Editing loads the content as text and saves it back as base64.
+    fireEvent.click(within(table).getByRole("button", { name: "Edit config nginx" }));
+    let dialog = await screen.findByRole("dialog", { name: "Edit config nginx" });
+    const content = await within(dialog).findByLabelText("Content of site.conf");
+    expect(content).toHaveValue("server {}");
+    fireEvent.change(content, { target: { value: "server { listen 80; }" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+        name: "nginx",
+        description: "",
+        files: [{ path: "site.conf", content: btoa("server { listen 80; }"), mode: 0o644 }],
+      }),
+    );
+
+    fireEvent.click(within(table).getByRole("button", { name: "Deliver nginx" }));
+    dialog = await screen.findByRole("dialog", { name: "Deliver nginx" });
+    fireEvent.click(within(dialog).getByLabelText(/^Group/, { selector: "input" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Production (1)", hidden: true }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deliver" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith("/deliver"))?.body).toEqual({
+        group: 1,
+        parallel: 5,
+      }),
+    );
+  });
 });

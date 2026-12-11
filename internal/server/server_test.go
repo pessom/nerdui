@@ -22,6 +22,7 @@ import (
 	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
+	"github.com/pessom/nerdui/internal/configs"
 	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/runtime"
@@ -120,9 +121,13 @@ func newTestServer(t *testing.T, cfg Config) *httptest.Server {
 		cfg.EnvStore = st.Write()
 		cfg.EnvGroups = &envgroups.Service{Store: st}
 	}
+	if cfg.Configs != nil && cfg.Configs.Store == nil {
+		cfg.Configs.Store = st
+	}
 	if cfg.Environments == nil {
 		cfg.Environments = withRuntime(fakeRuntime{}).Environments
 	}
+
 	cfg.Auth = svc
 	cfg.Logger = logger
 	srv := httptest.NewServer(New(cfg))
@@ -328,6 +333,7 @@ func TestRouteAuthorization(t *testing.T) {
 	cfg.Variables = &variables.Service{}
 	cfg.VolumeBackups = &volbackup.Service{}
 	cfg.Templates = &templates.Service{}
+	cfg.Configs = &configs.Service{}
 	h := New(cfg)
 	routes, err := authz.Inspect(h.(chi.Routes), APIPrefix)
 	if err != nil {
@@ -410,6 +416,15 @@ func TestRouteAuthorization(t *testing.T) {
 		"POST /api/v1/environment-groups/{id}/deploy":                           "stacks:deploy",
 		"POST /api/v1/environment-groups/{id}/script":                           "host:exec",
 		"POST /api/v1/environment-groups/{id}/schedules":                        "settings:write",
+		"GET /api/v1/environments/{env}/configs":                                "stacks:read",
+		"PUT /api/v1/environments/{env}/configs/{name}":                         "stacks:write",
+		"DELETE /api/v1/environments/{env}/configs/{name}":                      "stacks:write",
+		"GET /api/v1/configs":                                                   "stacks:read",
+		"POST /api/v1/configs":                                                  "stacks:write",
+		"GET /api/v1/configs/{id}":                                              "stacks:read",
+		"PUT /api/v1/configs/{id}":                                              "stacks:write",
+		"DELETE /api/v1/configs/{id}":                                           "stacks:write",
+		"POST /api/v1/configs/{id}/deliver":                                     "stacks:write",
 		"POST /api/v1/environments":                                             "environments:write",
 		"GET /api/v1/environments/{env}/info":                                   "system:read",
 		"GET /api/v1/environments/{env}/namespaces":                             "namespaces:read",

@@ -122,6 +122,24 @@ it on its own, also while the server is unreachable. Hosts need nerdui started w
 `--enable-host-shell`; others report an error. Needs the *host:exec* and *settings:write*
 permissions. See [ADR-0071](adr/0071-host-scripts.md).
 
+### Configuration files
+
+On the **Configs** tab, keep named sets of files (a proxy configuration, CA certificates…) and
+*deliver* them to a group: every host gets them in `<data-dir>/configs/<name>/`, e.g.
+`/var/lib/nerdui/configs/nginx/site.conf`, which its stacks mount:
+
+```yaml
+services:
+  proxy:
+    image: nginx
+    volumes:
+      - /var/lib/nerdui/configs/nginx/site.conf:/etc/nginx/conf.d/default.conf:ro
+```
+
+Delivering again rewrites the files in place, so running containers see the new content;
+restart those that read it only at start. Needs *stacks:write*. See
+[ADR-0072](adr/0072-host-configs.md).
+
 ## Settings and schedules of a remote host
 
 A remote host keeps its own items in the agent's database, and the agent runs them, also while

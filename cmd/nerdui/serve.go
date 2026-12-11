@@ -26,6 +26,7 @@ import (
 	"github.com/pessom/nerdui/internal/autoheal"
 	"github.com/pessom/nerdui/internal/backup"
 	"github.com/pessom/nerdui/internal/config"
+	"github.com/pessom/nerdui/internal/configs"
 	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/events"
@@ -327,6 +328,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 		agents    *agent.Hub
 		envStore  api.EnvironmentStore
 		envGroups *envgroups.Service
+		hostCfgs  *configs.Service
 		ui        = web.Dist()
 	)
 	if agentMode {
@@ -343,6 +345,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			}}
 		envStore = st.Write()
 		envGroups = &envgroups.Service{Store: st}
+		hostCfgs = &configs.Service{Store: st}
 	}
 	var eventHistory api.EventHistory
 	if cfg.EventsRetention > 0 {
@@ -368,7 +371,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			ImageUpdates:  imageUpdates,
 			AutoUpdates:   autoUpdates,
 			Notifications: st.Write(), Notifier: notifier, Audit: auditLog,
-			EnvStore: envStore, EnvGroups: envGroups, Agents: agents, Fingerprint: func() string { return fingerprint },
+			EnvStore: envStore, EnvGroups: envGroups, Configs: hostCfgs, ConfigsDir: filepath.Join(cfg.DataDir, "configs"), Agents: agents, Fingerprint: func() string { return fingerprint },
 			Agent:  agentMode,
 			Logger: logger,
 		}),

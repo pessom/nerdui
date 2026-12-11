@@ -37,6 +37,7 @@ import { api, unwrap, unwrapEmpty } from "../../api/client";
 import { environmentsQuery, keys, type Enrolment, type Environment } from "../../api/queries";
 import { RouterAnchor } from "../../components/RouterAnchor";
 import { Time } from "../../components/Time";
+import { Configs } from "../../features/environments/Configs";
 import { EnvironmentGroups, TagsDialog } from "../../features/environments/EnvironmentGroups";
 import { agentState, joinCommand } from "../../features/environments/agent";
 import { docsUrl } from "../../lib/docs";
@@ -103,7 +104,11 @@ function EnvironmentsPage() {
           <Tabs.List mb="md">
             <Tabs.Tab value="environments">Environments</Tabs.Tab>
             <Tabs.Tab value="groups">Groups</Tabs.Tab>
+            {allows(session, "stacks:read") && <Tabs.Tab value="configs">Configs</Tabs.Tab>}
           </Tabs.List>
+          <Tabs.Panel value="configs">
+            <Configs write={allows(session, "stacks:write")} />
+          </Tabs.Panel>
           <Tabs.Panel value="groups">
             <EnvironmentGroups
               envs={envs.data}

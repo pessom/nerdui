@@ -24,11 +24,15 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   on every host now, as one job with each host's output, or creates the schedule on each host
   (`/api/v1/environment-groups/<id>/script`, `/api/v1/environment-groups/<id>/schedules`).
 - Schedule runs keep the last 16 KiB of their output, shown in the run history (*Log*).
+- Configuration files for hosts (#106, ADR-0072): the Configs tab of the Environments page keeps
+  named sets of files and delivers them to a group: each host gets them in
+  `<data-dir>/configs/<name>/` for its stacks to mount, rewritten in place on later deliveries.
+  `/api/v1/configs`, `/api/v1/environments/<env>/configs`.
 
 ### Upgrade notes
 
-- Database migrations 26 (environment tags and groups) and 27 (scripts on the host, output of
-  schedule runs) are applied on start, with a backup.
+- Database migrations 26 (environment tags and groups), 27 (scripts on the host, output of
+  schedule runs) and 28 (configs) are applied on start, with a backup.
 
 ## [0.3.0] - 2026-12-07
 
