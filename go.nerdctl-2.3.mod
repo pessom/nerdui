@@ -3,8 +3,8 @@ module github.com/pessom/nerdui
 go 1.27.5
 
 require (
-	filippo.io/age v1.3.2
-	github.com/coder/websocket v1.8.15
+	filippo.io/age v1.4.0
+	github.com/coder/websocket v1.8.16
 	github.com/compose-spec/compose-go/v2 v2.12.1
 	github.com/containerd/cgroups/v3 v3.1.3
 	github.com/containerd/console v1.0.5
@@ -45,10 +45,10 @@ require (
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.60.0
 	golang.org/x/oauth2 v0.38.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.48.0
 	google.golang.org/grpc v1.85.0
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
