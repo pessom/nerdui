@@ -198,6 +198,13 @@ func New(cfg Config) http.Handler {
 		}
 		return r
 	}
+	// The server's own calls of its API (group deploys, #104) are authorized already.
+	local := chi.NewRouter()
+	local.Route("/api/v1", func(r chi.Router) {
+		r.Use(forwardedPrincipal)
+		handler.Routes(r, authz.NewGuard(allowAll{}, auth.SubjectFromRequest, cfg.Logger))
+	})
+	handler.Local = local
 	r.Route("/api/v1", func(r chi.Router) {
 		cfg.Auth.Routes(r, guard)
 		r.With(cfg.Auth.OptionalSession).Method(http.MethodGet, "/version", authz.Public(versionHandler(cfg.Environments, guard, cfg.ACME)))

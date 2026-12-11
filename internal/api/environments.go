@@ -98,6 +98,10 @@ type Handler struct {
 	Agents   *agent.Hub
 	// Groups keeps environment tags and groups (#103, ADR-0069); nil disables them.
 	Groups *envgroups.Service
+	// Local serves this server's API in process, without authentication, for work the server
+	// does itself on several environments (group deploys, #104); nil disables that work. The
+	// acting user is passed in the agent forwarding headers.
+	Local http.Handler
 	// Fingerprint returns the SHA-256 of the server's self-signed certificate for enrolment
 	// commands; nil or "" when agents verify the certificate with CAs.
 	Fingerprint func() string

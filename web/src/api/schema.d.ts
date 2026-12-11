@@ -1935,6 +1935,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environment-groups/{id}/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deploy a stack to every environment of a group
+         * @description Requires `stacks:deploy` and `stacks:write` (#104, ADR-0070). A job on the server
+         *     creates the stack on each member, or replaces its compose file (and .env file when
+         *     given), optionally pulls the images on every member first, then deploys
+         *     (`compose up` with pull). Each member's result is in the job's `result`; the job fails
+         *     when a member failed. 409 when the group has no environments.
+         */
+        post: operations["deployToEnvironmentGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/info": {
         parameters: {
             query?: never;
@@ -5042,6 +5068,29 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        GroupDeployRequest: {
+            /** @description Stack name on each host */
+            stack: string;
+            /** @description Empty for each environment's default namespace */
+            namespace?: string;
+            /** @description Content of the compose file */
+            compose: string;
+            /** @description Content of the .env file; empty keeps the hosts' .env files */
+            env?: string;
+            /** @description Pull the images on every host before any host deploys */
+            prePull?: boolean;
+            /**
+             * @description Hosts handled at once
+             * @default 1
+             */
+            parallel: number;
+            /**
+             * @description Retries of a failed step on a host
+             * @default 0
+             */
+            retries: number;
+            removeOrphans?: boolean;
         };
         Enrolment: {
             /** @description Shown once */
@@ -9665,6 +9714,41 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    deployToEnvironmentGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupDeployRequest"];
+            };
+        };
+        responses: {
+            /** @description Job started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: components["schemas"]["Job"];
+                        /** @description The members the job deploys to */
+                        environments: string[];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getEnvironmentInfo: {

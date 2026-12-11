@@ -96,6 +96,23 @@ for example `prod`, `edge` or `region=eu`. On the **Groups** tab, group them:
 Each group shows its members now. Removing an environment removes it from its groups. See
 [ADR-0069](adr/0069-environment-groups.md).
 
+### Deploying a stack to a group
+
+On the **Groups** tab, *Deploy a stack* (the rocket button) sends a compose file, and an
+optional `.env` file, to every host of the group and deploys it as a stack of that name: it is
+created where it does not exist and its files are replaced where it does. Options:
+
+- **Pull images on every host before deploying**: no host changes its containers until every
+  host has the images.
+- **Hosts at once**: 1 rolls out one host after the other.
+- **Retries per host**: failed steps are tried again 10 seconds later, e.g. while an agent
+  reconnects. Invalid content is not retried.
+
+The deploy runs as a job on the server; the jobs panel shows each host's progress and the
+result per host. A failed host does not stop the others; deploy again to finish it. Hosts that
+join the group later get the stack with the next deploy. Needs the *stacks:write* and
+*stacks:deploy* permissions. See [ADR-0070](adr/0070-group-deploys.md).
+
 ## Settings and schedules of a remote host
 
 A remote host keeps its own items in the agent's database, and the agent runs them, also while

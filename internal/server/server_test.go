@@ -407,6 +407,7 @@ func TestRouteAuthorization(t *testing.T) {
 		"GET /api/v1/environment-groups/{id}":                                   "system:read",
 		"PUT /api/v1/environment-groups/{id}":                                   "environments:write",
 		"DELETE /api/v1/environment-groups/{id}":                                "environments:write",
+		"POST /api/v1/environment-groups/{id}/deploy":                           "stacks:deploy",
 		"POST /api/v1/environments":                                             "environments:write",
 		"GET /api/v1/environments/{env}/info":                                   "system:read",
 		"GET /api/v1/environments/{env}/namespaces":                             "namespaces:read",

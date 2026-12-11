@@ -278,4 +278,60 @@ describe("environments", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
   });
+  it("deploys a stack to a group (#104)", async () => {
+    const group = {
+      id: 1,
+      name: "Production",
+      description: "",
+      kind: "dynamic",
+      environments: [],
+      tags: ["prod"],
+      matchAll: false,
+      members: ["local", "edge"],
+      createdBy: "admin",
+      createdAt: "2027-03-01T10:00:00Z",
+      updatedAt: "2027-03-01T10:00:00Z",
+    };
+    const job = {
+      id: "j1",
+      kind: "group.deploy",
+      title: "Deploy stack web to group Production",
+      environment: "",
+      status: "running",
+      startedAt: "2027-03-01T10:00:00Z",
+    };
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: [local, edge] }),
+      "GET /api/v1/environment-groups": () => json(200, { groups: [group] }),
+      "POST /api/v1/environment-groups/1/deploy": () =>
+        json(202, { job, environments: ["local", "edge"] }),
+      "GET /api/v1/jobs": () => json(200, { jobs: [job] }),
+    });
+    renderApp("/environments");
+    fireEvent.click(await screen.findByRole("tab", { name: "Groups" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Deploy a stack to Production" }));
+    const dialog = await screen.findByRole("dialog", { name: "Deploy a stack to Production" });
+    expect(within(dialog).getByText(/To Local host, Edge host\./)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText(/^Stack/), { target: { value: "web" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Compose file/), {
+      target: { value: "services:\n  web:\n    image: nginx\n" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deploy" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+        stack: "web",
+        namespace: "",
+        compose: "services:\n  web:\n    image: nginx\n",
+        env: "",
+        prePull: true,
+        parallel: 1,
+        retries: 1,
+        removeOrphans: false,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /Deploy a stack/ })).not.toBeInTheDocument(),
+    );
+  });
 });
