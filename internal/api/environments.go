@@ -20,6 +20,7 @@ import (
 	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
+	"github.com/pessom/nerdui/internal/configs"
 	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/gitstacks"
@@ -107,6 +108,10 @@ type Handler struct {
 	// the server from its roles, on an agent from the server's forwarding header. Scripts on
 	// the host need it (ADR-0071); nil allows nobody.
 	HostExecAllowed func(*http.Request) bool
+	// Configs keeps the configs of hosts (#106, ADR-0072); nil disables them. ConfigsDir is
+	// where this host keeps the configs delivered to it.
+	Configs    *configs.Service
+	ConfigsDir configs.Dir
 	// RunScript runs scripts on the host (nil: hostshell.RunScript; tests).
 	RunScript func(ctx context.Context, script string, out io.Writer) (int, error)
 	// Fingerprint returns the SHA-256 of the server's self-signed certificate for enrolment
@@ -133,6 +138,7 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 	r.Method(http.MethodGet, "/compose-schema", g.Protect(authz.StacksRead, h.composeSchema))
 	h.environmentRoutes(r, g)
 	h.environmentGroupRoutes(r, g)
+	h.configRoutes(r, g)
 	r.Route("/environments/{env}", func(r chi.Router) {
 		r.Use(h.resolveEnv)
 		h.environmentSelfRoutes(r, g)
@@ -143,6 +149,8 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 		r.Method(http.MethodGet, "/host/metrics", g.Protect(authz.SystemRead, h.hostMetrics))
 		// A root shell on the host (#67, ADR-0065); a remote host's runs on its agent.
 		r.Method(http.MethodGet, "/host/shell", g.Protect(authz.HostExec, h.hostShell))
+		// Configs delivered to the host (#106, ADR-0072).
+		h.hostConfigRoutes(r, g)
 		// Scripts on the host (#105, ADR-0071), with the same switch.
 		r.Method(http.MethodPost, "/host/script", g.Protect(authz.HostExec, h.runHostScript))
 		// Metrics for Prometheus (#68, ADR-0063); a remote environment's come from its agent.

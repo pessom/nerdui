@@ -75,12 +75,17 @@ func WriteRateLimited(w http.ResponseWriter, retryAfter time.Duration) {
 // prevents cross-site form posts), limits the body size and rejects unknown fields.
 // On failure it writes the error response and returns false.
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	return DecodeLimit(w, r, v, MaxBodyBytes)
+}
+
+// DecodeLimit is Decode with another body limit, for requests carrying files.
+func DecodeLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "application/json" {
 		WriteError(w, http.StatusUnsupportedMediaType, CodeUnsupportedType, "Content-Type must be application/json")
 		return false
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		WriteError(w, http.StatusBadRequest, CodeInvalidArgument, fmt.Sprintf("invalid JSON body: %v", err))

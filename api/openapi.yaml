@@ -2443,6 +2443,196 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/v1/configs:
+    get:
+      tags: [stacks]
+      operationId: listConfigs
+      summary: List configs
+      description: Requires `stacks:read`. Configs are named sets of files the server delivers to hosts (#106, ADR-0072).
+      responses:
+        "200":
+          description: Configs, with their files' sizes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configs]
+                properties:
+                  configs: { type: array, items: { $ref: "#/components/schemas/Config" } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [stacks]
+      operationId: createConfig
+      summary: Create a config
+      description: Requires `stacks:write`. At most 100 files, 1 MiB together.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigInput" }
+      responses:
+        "201":
+          description: The config
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/configs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      tags: [stacks]
+      operationId: getConfig
+      summary: Get a config with its files
+      description: Requires `stacks:read`.
+      responses:
+        "200":
+          description: The config and the content of its files
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Config"
+                  - type: object
+                    required: [content]
+                    properties:
+                      content: { type: array, items: { $ref: "#/components/schemas/ConfigFile" } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [stacks]
+      operationId: updateConfig
+      summary: Replace a config
+      description: Requires `stacks:write`. Hosts keep the delivered files until it is delivered again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigInput" }
+      responses:
+        "200":
+          description: The config
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [stacks]
+      operationId: deleteConfig
+      summary: Remove a config from the server
+      description: Requires `stacks:write`. Hosts keep the delivered files.
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/configs/{id}/deliver:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      tags: [stacks, environments]
+      operationId: deliverConfig
+      summary: Deliver a config to the environments of a group
+      description: |
+        Requires `stacks:write`. A job writes the config into `<data-dir>/configs/<name>/` on
+        every member (`PUT /environments/{env}/configs/{name}`); the result of each member is
+        the directory, or the error. 409 when the group has no environments.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group]
+              properties:
+                group: { type: integer, format: int64 }
+                parallel: { type: integer, minimum: 0, maximum: 10, description: "Hosts at once (0: 5)" }
+      responses:
+        "202":
+          description: Job started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job, environments]
+                properties:
+                  job: { $ref: "#/components/schemas/Job" }
+                  environments: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/configs:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    get:
+      tags: [stacks]
+      operationId: listHostConfigs
+      summary: Configs delivered to the host
+      description: Requires `stacks:read`.
+      responses:
+        "200":
+          description: Configs on the host
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configs]
+                properties:
+                  configs: { type: array, items: { $ref: "#/components/schemas/HostConfig" } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/configs/{name}:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+      - { name: name, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [stacks]
+      operationId: writeHostConfig
+      summary: Write a config on the host
+      description: |
+        Requires `stacks:write`. Files are rewritten in place, so containers mounting them see
+        the new content; files no longer in the config are removed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files: { type: array, items: { $ref: "#/components/schemas/ConfigFile" } }
+      responses:
+        "200":
+          description: The config on the host
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HostConfig" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [stacks]
+      operationId: deleteHostConfig
+      summary: Remove a config from the host
+      description: Requires `stacks:write`.
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/info:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -6319,6 +6509,46 @@ components:
         parallel: { type: integer, minimum: 1, maximum: 10, default: 1, description: Hosts handled at once }
         retries: { type: integer, minimum: 0, maximum: 5, default: 0, description: Retries of a failed step on a host, 10 s apart }
         removeOrphans: { type: boolean }
+    ConfigFile:
+      type: object
+      required: [path, content]
+      properties:
+        path: { type: string, description: "Relative to the config's directory, e.g. conf.d/site.conf" }
+        content: { type: string, format: byte, description: Base64 }
+        mode: { type: integer, minimum: 0, maximum: 511, description: "Permission bits (0: 0644)" }
+    ConfigFileInfo:
+      type: object
+      required: [path, size, mode]
+      properties:
+        path: { type: string }
+        size: { type: integer, format: int64 }
+        mode: { type: integer }
+    ConfigInput:
+      type: object
+      required: [name, files]
+      properties:
+        name: { type: string, description: "Lowercase letters, digits and . _ -; the directory on the hosts" }
+        description: { type: string, maxLength: 500 }
+        files: { type: array, items: { $ref: "#/components/schemas/ConfigFile" } }
+    Config:
+      type: object
+      required: [id, name, description, files, createdBy, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        description: { type: string }
+        files: { type: array, items: { $ref: "#/components/schemas/ConfigFileInfo" } }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    HostConfig:
+      type: object
+      required: [name, path, files, updatedAt]
+      properties:
+        name: { type: string }
+        path: { type: string, description: The directory on the host, to mount in stacks }
+        files: { type: array, items: { $ref: "#/components/schemas/ConfigFileInfo" } }
+        updatedAt: { type: string, format: date-time }
     Enrolment:
       type: object
       required: [token, expiresAt]
