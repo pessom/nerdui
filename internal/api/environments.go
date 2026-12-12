@@ -112,6 +112,8 @@ type Handler struct {
 	// where this host keeps the configs delivered to it.
 	Configs    *configs.Service
 	ConfigsDir configs.Dir
+	// AgentKeys rotates this agent's key (agent mode, ADR-0073); nil elsewhere.
+	AgentKeys AgentKeys
 	// RunScript runs scripts on the host (nil: hostshell.RunScript; tests).
 	RunScript func(ctx context.Context, script string, out io.Writer) (int, error)
 	// Fingerprint returns the SHA-256 of the server's self-signed certificate for enrolment

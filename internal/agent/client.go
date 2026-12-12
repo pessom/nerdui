@@ -43,6 +43,15 @@ type State struct {
 	DefaultNamespace string `json:"defaultNamespace"`
 	// PrivateKey is the Ed25519 seed.
 	PrivateKey []byte `json:"privateKey"`
+	// PendingKey is a new key prepared during a rotation (ADR-0073), tried when the server
+	// refuses PrivateKey.
+	PendingKey []byte `json:"pendingKey,omitempty"`
+	// ServerKey is the server's identity key (ADR-0073): once known, the server proves it on
+	// each connection and its certificate is no longer pinned, so it can change.
+	ServerKey []byte `json:"serverKey,omitempty"`
+
+	// dir is the data directory the state was read from or written to.
+	dir string
 }
 
 // LoadState reads the agent state from dataDir.
@@ -61,6 +70,7 @@ func LoadState(dataDir string) (State, error) {
 	if len(s.PrivateKey) != ed25519.SeedSize || s.Server == "" || s.Environment == "" {
 		return State{}, fmt.Errorf("%s is incomplete: enrol the agent again", StateFile)
 	}
+	s.dir = dataDir
 	return s, nil
 }
 
@@ -121,7 +131,11 @@ func Join(ctx context.Context, o JoinOptions) (State, error) {
 	}
 	s := State{
 		Server: base, Fingerprint: fp, Environment: er.Environment, Name: er.Name,
-		DefaultNamespace: er.DefaultNamespace, PrivateKey: priv.Seed(),
+		DefaultNamespace: er.DefaultNamespace, PrivateKey: priv.Seed(), dir: o.DataDir,
+	}
+	if len(er.ServerKey) == ed25519.PublicKeySize && fp != "" {
+		// Learned over the pinned connection.
+		s.ServerKey = er.ServerKey
 	}
 	if err := saveState(o.DataDir, s); err != nil {
 		return State{}, fmt.Errorf("store the agent state: %w", err)
@@ -150,6 +164,20 @@ func serverURL(raw string) (string, error) {
 	return strings.TrimSuffix(u.String(), "/"), nil
 }
 
+// tlsConfig checks the server's certificate: not at all once the server's identity key is
+// known (it is checked in the handshake instead), against the pinned fingerprint, or with the
+// system's CAs.
+func (s State) tlsConfig() *tls.Config {
+	if len(s.ServerKey) == ed25519.PublicKeySize {
+		return &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			// The server signs this session's keying material with its identity key.
+			InsecureSkipVerify: true, //nolint:gosec // G402: verified by verifyServer in the handshake
+		}
+	}
+	return tlsConfig(s.Fingerprint)
+}
+
 // tlsConfig pins the server's certificate when a fingerprint is given.
 func tlsConfig(fingerprint string) *tls.Config {
 	if fingerprint == "" {
@@ -174,9 +202,13 @@ func tlsConfig(fingerprint string) *tls.Config {
 }
 
 func httpClient(fingerprint string) *http.Client {
+	return clientWith(tlsConfig(fingerprint))
+}
+
+func clientWith(c *tls.Config) *http.Client {
 	return &http.Client{
 		Timeout:   30 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: tlsConfig(fingerprint), Proxy: http.ProxyFromEnvironment},
+		Transport: &http.Transport{TLSClientConfig: c, Proxy: http.ProxyFromEnvironment},
 	}
 }
 
@@ -184,15 +216,30 @@ func httpClient(fingerprint string) *http.Client {
 // with backoff. handler is nerdui's API in agent mode; outbox, when set, sends the agent's
 // reports while the tunnel is up.
 func Run(ctx context.Context, s State, version string, handler http.Handler, outbox *Outbox, logger *slog.Logger) error {
-	key := ed25519.NewKeyFromSeed(s.PrivateKey)
 	backoff := time.Second
 	for {
+		// A rotation (ADR-0073) or a learned server key changed the stored state.
+		if s.dir != "" {
+			if cur, err := LoadState(s.dir); err == nil {
+				s = cur
+			}
+		}
 		start := time.Now()
-		err := serve(ctx, s, key, version, handler, outbox, logger)
+		err := serve(ctx, &s, version, handler, outbox, logger)
 		if ctx.Err() != nil {
 			return nil
 		}
 		var refused refusedError
+		if errors.As(err, &refused) && refused.key && len(s.PendingKey) == ed25519.SeedSize {
+			// The server may have stored the new key of an unfinished rotation: switch to it,
+			// keeping the old one in case it did not.
+			s.PrivateKey, s.PendingKey = s.PendingKey, s.PrivateKey
+			if s.dir != "" {
+				_ = saveState(s.dir, s)
+			}
+			logger.Warn("the server refused the agent's key; trying the key of an unfinished rotation")
+			continue
+		}
 		if errors.As(err, &refused) {
 			// A wrong key or removed environment does not fix itself quickly.
 			backoff = 5 * time.Minute
@@ -209,22 +256,32 @@ func Run(ctx context.Context, s State, version string, handler http.Handler, out
 	}
 }
 
-type refusedError struct{ msg string }
+// refusedError ends a connection the server (or, for its identity, the agent) refused; key is
+// set when the agent's key was refused.
+type refusedError struct {
+	msg string
+	key bool
+}
 
 func (e refusedError) Error() string { return "refused by the server: " + e.msg }
 
-func serve(ctx context.Context, s State, key ed25519.PrivateKey, version string, handler http.Handler, outbox *Outbox, logger *slog.Logger) error {
+func serve(ctx context.Context, s *State, version string, handler http.Handler, outbox *Outbox, logger *slog.Logger) error {
+	key := ed25519.NewKeyFromSeed(s.PrivateKey)
 	u := s.Server + ConnectPath + "?environment=" + url.QueryEscape(s.Environment)
 	u = "ws" + strings.TrimPrefix(u, "http")
 	dialCtx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
-	ws, resp, err := websocket.Dial(dialCtx, u, &websocket.DialOptions{HTTPClient: httpClient(s.Fingerprint)})
+	ws, resp, err := websocket.Dial(dialCtx, u, &websocket.DialOptions{HTTPClient: clientWith(s.tlsConfig())})
+	var ekm []byte
+	if resp != nil {
+		ekm = exportKeyingMaterial(resp.TLS)
+	}
 	if resp != nil && resp.Body != nil {
 		_ = resp.Body.Close()
 	}
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
-			return refusedError{"the environment is unknown or the agent is not enrolled"}
+			return refusedError{msg: "the environment is unknown or the agent is not enrolled"}
 		}
 		return err
 	}
@@ -233,8 +290,31 @@ func serve(ctx context.Context, s State, key ed25519.PrivateKey, version string,
 	if err := wsjson.Read(dialCtx, ws, &c); err != nil {
 		return err
 	}
-	sig := ed25519.Sign(key, signedMessage(s.Environment, c.Nonce))
-	if err := wsjson.Write(dialCtx, ws, proof{Version: version, Signature: sig}); err != nil {
+	switch {
+	case len(s.ServerKey) > 0:
+		// The certificate was not checked: the server must prove its identity on this session
+		// before the agent answers.
+		if !verifyServer(s.ServerKey, s.Environment, ekm, c) {
+			_ = ws.Close(websocket.StatusPolicyViolation, "server identity not proven")
+			return refusedError{msg: "the server did not prove its identity (a TLS-terminating proxy in between, or not the enrolled server): enrol the agent again if the server changed"}
+		}
+	case len(c.ServerKey) > 0 && s.Fingerprint != "" && verifyServer(c.ServerKey, s.Environment, ekm, c):
+		// The pinned certificate was checked: remember the server's key, so it can change its
+		// certificate later. Agents that trust CAs keep doing so.
+		s.ServerKey = c.ServerKey
+		if s.dir != "" {
+			if err := saveState(s.dir, *s); err != nil {
+				logger.Warn("store the server's identity key", "error", err)
+			} else {
+				logger.Info("learned the server's identity key: its certificate may change from now on")
+			}
+		}
+	}
+	p := proof{Version: version, Signature: ed25519.Sign(key, signedMessage(s.Environment, c.Nonce))}
+	if ekm != nil {
+		p.Bound, p.Signature = true, ed25519.Sign(key, boundMessage(s.Environment, c.Nonce, ekm))
+	}
+	if err := wsjson.Write(dialCtx, ws, p); err != nil {
 		return err
 	}
 	var v verdict
@@ -242,7 +322,7 @@ func serve(ctx context.Context, s State, key ed25519.PrivateKey, version string,
 		return err
 	}
 	if !v.OK {
-		return refusedError{v.Error}
+		return refusedError{msg: v.Error, key: true}
 	}
 	session, err := yamux.Server(websocket.NetConn(ctx, ws, websocket.MessageBinary), muxConfig())
 	if err != nil {
@@ -264,4 +344,38 @@ func serve(ctx context.Context, s State, key ed25519.PrivateKey, version string,
 		return nil
 	}
 	return err
+}
+
+// Keys rotates the agent's key in its state file (ADR-0073), on the server's request.
+type Keys struct{ Dir string }
+
+// Prepare creates a new key next to the current one and returns its public key.
+func (k Keys) Prepare() ([]byte, error) {
+	s, err := LoadState(k.Dir)
+	if err != nil {
+		return nil, err
+	}
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	s.PendingKey = priv.Seed()
+	if err := saveState(k.Dir, s); err != nil {
+		return nil, err
+	}
+	return pub, nil
+}
+
+// Commit switches to the prepared key, once the server stored pub.
+func (k Keys) Commit(pub []byte) error {
+	s, err := LoadState(k.Dir)
+	if err != nil {
+		return err
+	}
+	if len(s.PendingKey) != ed25519.SeedSize ||
+		!bytes.Equal(ed25519.NewKeyFromSeed(s.PendingKey).Public().(ed25519.PublicKey), pub) {
+		return errors.New("no prepared key matches")
+	}
+	s.PrivateKey, s.PendingKey = s.PendingKey, nil
+	return saveState(k.Dir, s)
 }

@@ -4,12 +4,15 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -38,7 +41,11 @@ type Store interface {
 	GetEnvironmentByEnrolToken(ctx context.Context, hash string) (db.Environment, error)
 	EnrolEnvironment(ctx context.Context, arg db.EnrolEnvironmentParams) (int64, error)
 	SetEnvironmentSeen(ctx context.Context, arg db.SetEnvironmentSeenParams) error
+	SetEnvironmentKey(ctx context.Context, arg db.SetEnvironmentKeyParams) (int64, error)
 }
+
+// KeyRotation is how often an agent's key is replaced (ADR-0073), checked when it connects.
+var KeyRotation = 90 * 24 * time.Hour
 
 // Hub keeps the tunnels of connected agents on the server.
 type Hub struct {
@@ -51,6 +58,9 @@ type Hub struct {
 	// Reports receives what agents report about their work (events, job results), with
 	// each event's environment set to the agent's.
 	Reports func(env string, r Report)
+	// Identity is the server's key, proving it to agents on each TLS session (ADR-0073);
+	// nil proves nothing (agents then rely on the certificate).
+	Identity ed25519.PrivateKey
 
 	mu    sync.RWMutex
 	conns map[string]*conn
@@ -204,7 +214,11 @@ func (h *Hub) Enrol(w http.ResponseWriter, r *http.Request) {
 	// A new key replaces the old agent: close its tunnel.
 	h.Disconnect(e.ID)
 	h.logger().Info("agent enrolled", "environment", e.ID, "version", req.Version, "remote", r.RemoteAddr)
-	httpjson.Write(w, http.StatusOK, EnrolResponse{Environment: e.ID, Name: e.Name, DefaultNamespace: e.DefaultNamespace})
+	resp := EnrolResponse{Environment: e.ID, Name: e.Name, DefaultNamespace: e.DefaultNamespace}
+	if h.Identity != nil && r.TLS != nil {
+		resp.ServerKey = h.Identity.Public().(ed25519.PublicKey)
+	}
+	httpjson.Write(w, http.StatusOK, resp)
 }
 
 // Connect handles ConnectPath: an enrolled agent proves its key and keeps the tunnel open
@@ -224,7 +238,7 @@ func (h *Hub) Connect(w http.ResponseWriter, r *http.Request) {
 	// The request context ends with the server (ADR-0007), which closes the tunnel.
 	ctx := r.Context()
 
-	version, err := h.handshake(ctx, ws, e)
+	version, err := h.handshake(ctx, ws, e, exportKeyingMaterial(r.TLS))
 	if err != nil {
 		h.logger().Warn("agent refused", "environment", env, "remote", r.RemoteAddr, "error", err)
 		return
@@ -253,6 +267,13 @@ func (h *Hub) Connect(w http.ResponseWriter, r *http.Request) {
 	}
 	h.seen(env, version)
 	go h.serveReports(ctx, env, session)
+	if e.KeyRotatedAt > 0 && h.now().Sub(time.Unix(e.KeyRotatedAt, 0)) > KeyRotation && Compatible(h.Version, version) {
+		go func() {
+			if err := h.RotateKey(context.WithoutCancel(ctx), env); err != nil {
+				log.Warn("rotating the agent's key failed; it keeps the old one", "error", err)
+			}
+		}()
+	}
 
 	tick := time.NewTicker(seenInterval)
 	defer tick.Stop()
@@ -283,19 +304,24 @@ func (h *Hub) seen(env, version string) {
 	}
 }
 
-func (h *Hub) handshake(ctx context.Context, ws *websocket.Conn, e db.Environment) (string, error) {
+func (h *Hub) handshake(ctx context.Context, ws *websocket.Conn, e db.Environment, ekm []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
 	nonce := make([]byte, 32)
 	_, _ = rand.Read(nonce)
-	if err := wsjson.Write(ctx, ws, challenge{Nonce: nonce}); err != nil {
+	c := challenge{Nonce: nonce}
+	if h.Identity != nil && ekm != nil {
+		c.ServerKey = h.Identity.Public().(ed25519.PublicKey)
+		c.ServerProof = ed25519.Sign(h.Identity, serverMessage(e.ID, nonce, ekm))
+	}
+	if err := wsjson.Write(ctx, ws, c); err != nil {
 		return "", err
 	}
 	var p proof
 	if err := wsjson.Read(ctx, ws, &p); err != nil {
 		return "", err
 	}
-	if !verifyProof(e.PublicKey, e.ID, nonce, p) {
+	if !verifyProof(e.PublicKey, e.ID, nonce, ekm, p) {
 		_ = wsjson.Write(ctx, ws, verdict{Error: "invalid signature: enrol the agent again"})
 		_ = ws.Close(websocket.StatusPolicyViolation, "invalid signature")
 		return "", errors.New("invalid signature")
@@ -342,4 +368,67 @@ func newConn(env, version string, session *yamux.Session) *conn {
 			FlushInterval: -1,
 		},
 	}
+}
+
+// KeyPath is where the server asks an agent to prepare (POST) and then use (POST
+// KeyPath+"/commit") a new key.
+const KeyPath = "/api/v1/agent/key"
+
+// PublicKeyMessage carries an agent's new public key.
+type PublicKeyMessage struct {
+	PublicKey []byte `json:"publicKey"`
+}
+
+// RotateKey replaces the key of a connected agent (ADR-0073): the agent prepares a new key and
+// keeps the old one, the server stores the new one, then the agent switches. Should the last
+// step fail, the agent tries its new key when the server refuses the old one.
+func (h *Hub) RotateKey(ctx context.Context, env string) error {
+	var k PublicKeyMessage
+	if err := h.callJSON(ctx, env, KeyPath, nil, &k); err != nil {
+		return fmt.Errorf("prepare a new key: %w", err)
+	}
+	if len(k.PublicKey) != ed25519.PublicKeySize {
+		return errors.New("the agent sent no valid key")
+	}
+	n, err := h.Store.SetEnvironmentKey(ctx, db.SetEnvironmentKeyParams{ID: env, PublicKey: k.PublicKey, Now: h.now().Unix()})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("environment %q is not enrolled", env)
+	}
+	if err := h.callJSON(ctx, env, KeyPath+"/commit", k, nil); err != nil {
+		return fmt.Errorf("switch to the new key: %w", err)
+	}
+	h.logger().Info("agent key rotated", "environment", env)
+	return nil
+}
+
+func (h *Hub) callJSON(ctx context.Context, env, path string, body, out any) error {
+	c, err := h.get(env)
+	if err != nil {
+		return err
+	}
+	b, _ := json.Marshal(body)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://agent"+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(HeaderUser, "nerdui")
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("agent answered %s: %s", resp.Status, errorMessage(data))
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
 }

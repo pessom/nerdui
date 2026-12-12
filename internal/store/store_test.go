@@ -17,7 +17,7 @@ import (
 const now = int64(1_800_000_000)
 
 // latestVersion is the number of embedded migrations.
-const latestVersion = 28
+const latestVersion = 29
 
 func openTest(t *testing.T, dir string) *Store {
 	t.Helper()

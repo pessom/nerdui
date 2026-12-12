@@ -8,7 +8,9 @@ package secretbox
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -29,7 +31,10 @@ const prefix = "v1:"
 var ErrDecrypt = errors.New("cannot decrypt a stored secret: the key file does not match the database")
 
 // Box encrypts and decrypts values.
-type Box struct{ aead cipher.AEAD }
+type Box struct {
+	aead cipher.AEAD
+	key  []byte
+}
 
 // New returns a box for a 32-byte key.
 func New(key []byte) (*Box, error) {
@@ -44,7 +49,7 @@ func New(key []byte) (*Box, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Box{aead: aead}, nil
+	return &Box{aead: aead, key: append([]byte(nil), key...)}, nil
 }
 
 // LoadOrCreate reads the hex key of file, creating it with a random key (mode 0600) when it
@@ -110,4 +115,10 @@ func (b *Box) Open(sealed, aad string) (string, error) {
 		return "", ErrDecrypt
 	}
 	return string(plain), nil
+}
+
+// Derive returns a 32-byte key for another purpose, named by info, from the secret key
+// (HKDF-SHA256): it is restored with the key from backups and changes only with it.
+func (b *Box) Derive(info string) ([]byte, error) {
+	return hkdf.Key(sha256.New, b.key, nil, info, 32)
 }
