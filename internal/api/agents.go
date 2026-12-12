@@ -46,6 +46,14 @@ type AgentInfo struct {
 	Compatible bool       `json:"compatible"`
 	Version    string     `json:"version,omitempty"`
 	LastSeenAt *time.Time `json:"lastSeenAt,omitempty"`
+	// KeyRotatedAt is when the agent's key was last set (ADR-0073).
+	KeyRotatedAt *time.Time `json:"keyRotatedAt,omitempty"`
+}
+
+// AgentKeys rotates the key of this agent (agent mode, ADR-0073).
+type AgentKeys interface {
+	Prepare() ([]byte, error)
+	Commit(pub []byte) error
 }
 
 // Enrolment is the one-time token for `nerdui agent join`, shown once.
@@ -78,6 +86,10 @@ func (h *Handler) agentInfo(e db.Environment) *AgentInfo {
 	if e.LastSeenAt > 0 {
 		t := time.Unix(e.LastSeenAt, 0).UTC()
 		info.LastSeenAt = &t
+	}
+	if e.KeyRotatedAt > 0 {
+		t := time.Unix(e.KeyRotatedAt, 0).UTC()
+		info.KeyRotatedAt = &t
 	}
 	if h.Agents != nil {
 		st := h.Agents.Status(e.ID)
@@ -113,6 +125,31 @@ func (h *Handler) environmentSelfRoutes(r chi.Router, g *authz.Guard) {
 	r.Method(http.MethodDelete, "/", g.Protect(authz.EnvironmentsWrite, h.deleteEnvironment))
 	r.Method(http.MethodPost, "/enrolment", g.Protect(authz.EnvironmentsWrite, h.newEnrolment))
 	r.Method(http.MethodPut, "/tags", g.Protect(authz.EnvironmentsWrite, h.putEnvironmentTags))
+	r.Method(http.MethodPost, "/agent-key", g.Protect(authz.EnvironmentsWrite, h.rotateAgentKey))
+}
+
+// rotateAgentKey replaces the key of a connected agent (ADR-0073):
+//
+//	POST /api/v1/environments/{env}/agent-key
+func (h *Handler) rotateAgentKey(w http.ResponseWriter, r *http.Request) {
+	e, ok := h.storedEnv(w, r)
+	if !ok {
+		return
+	}
+	if h.Agents == nil || !h.Agents.Status(e.ID).Online {
+		httpjson.WriteError(w, http.StatusConflict, httpjson.CodeConflict, "the agent is not connected: its key can be rotated while it is online")
+		return
+	}
+	if err := h.Agents.RotateKey(r.Context(), e.ID); err != nil {
+		httpjson.WriteError(w, http.StatusBadGateway, httpjson.CodeUnavailable, err.Error())
+		return
+	}
+	stored, err := h.EnvStore.GetEnvironment(r.Context(), e.ID)
+	if err != nil {
+		httpjson.WriteErr(w, r, h.Logger, err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, h.remoteAPI(stored))
 }
 
 func (h *Handler) envStoreOrFail(w http.ResponseWriter) bool {
@@ -353,6 +390,28 @@ type AgentJob struct {
 
 // AgentRoutes are served only in agent mode, to the server through the tunnel.
 func (h *Handler) AgentRoutes(r chi.Router, g *authz.Guard) {
+	if h.AgentKeys != nil {
+		r.Method(http.MethodPost, "/agent/key", g.Protect(authz.EnvironmentsWrite, func(w http.ResponseWriter, r *http.Request) {
+			pub, err := h.AgentKeys.Prepare()
+			if err != nil {
+				httpjson.WriteErr(w, r, h.Logger, err)
+				return
+			}
+			httpjson.Write(w, http.StatusOK, agent.PublicKeyMessage{PublicKey: pub})
+		}))
+		r.Method(http.MethodPost, "/agent/key/commit", g.Protect(authz.EnvironmentsWrite, func(w http.ResponseWriter, r *http.Request) {
+			var k agent.PublicKeyMessage
+			if !httpjson.Decode(w, r, &k) {
+				return
+			}
+			if err := h.AgentKeys.Commit(k.PublicKey); err != nil {
+				httpjson.WriteError(w, http.StatusConflict, httpjson.CodeConflict, err.Error())
+				return
+			}
+			h.log().Info("agent key rotated")
+			httpjson.Write(w, http.StatusOK, map[string]bool{"ok": true})
+		}))
+	}
 	r.Method(http.MethodGet, "/agent/jobs", g.Protect(authz.JobsRead, func(w http.ResponseWriter, _ *http.Request) {
 		out := []AgentJob{}
 		for _, j := range h.Jobs.List() {

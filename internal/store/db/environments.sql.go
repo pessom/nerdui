@@ -12,7 +12,7 @@ import (
 const createEnvironment = `-- name: CreateEnvironment :one
 INSERT INTO environments (id, name, default_namespace, enrol_token_hash, enrol_expires_at, created_by, created_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-RETURNING id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at
+RETURNING id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at, key_rotated_at
 `
 
 type CreateEnvironmentParams struct {
@@ -47,6 +47,7 @@ func (q *Queries) CreateEnvironment(ctx context.Context, arg CreateEnvironmentPa
 		&i.LastSeenAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.KeyRotatedAt,
 	)
 	return i, err
 }
@@ -66,7 +67,7 @@ func (q *Queries) DeleteEnvironment(ctx context.Context, id string) (int64, erro
 const enrolEnvironment = `-- name: EnrolEnvironment :execrows
 UPDATE environments
 SET public_key = ?1, enrol_token_hash = '', enrol_expires_at = 0, agent_version = ?2,
-    last_seen_at = ?3
+    last_seen_at = ?3, key_rotated_at = ?3
 WHERE id = ?4 AND enrol_token_hash = ?5 AND enrol_expires_at > ?3
 `
 
@@ -94,7 +95,7 @@ func (q *Queries) EnrolEnvironment(ctx context.Context, arg EnrolEnvironmentPara
 }
 
 const getEnvironment = `-- name: GetEnvironment :one
-SELECT id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at FROM environments WHERE id = ?
+SELECT id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at, key_rotated_at FROM environments WHERE id = ?
 `
 
 func (q *Queries) GetEnvironment(ctx context.Context, id string) (Environment, error) {
@@ -111,12 +112,13 @@ func (q *Queries) GetEnvironment(ctx context.Context, id string) (Environment, e
 		&i.LastSeenAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.KeyRotatedAt,
 	)
 	return i, err
 }
 
 const getEnvironmentByEnrolToken = `-- name: GetEnvironmentByEnrolToken :one
-SELECT id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at FROM environments WHERE enrol_token_hash = ? AND enrol_token_hash <> ''
+SELECT id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at, key_rotated_at FROM environments WHERE enrol_token_hash = ? AND enrol_token_hash <> ''
 `
 
 func (q *Queries) GetEnvironmentByEnrolToken(ctx context.Context, enrolTokenHash string) (Environment, error) {
@@ -133,13 +135,14 @@ func (q *Queries) GetEnvironmentByEnrolToken(ctx context.Context, enrolTokenHash
 		&i.LastSeenAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.KeyRotatedAt,
 	)
 	return i, err
 }
 
 const listEnvironments = `-- name: ListEnvironments :many
 
-SELECT id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at FROM environments ORDER BY name, id
+SELECT id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at, key_rotated_at FROM environments ORDER BY name, id
 `
 
 // SPDX-FileCopyrightText: 2026 The nerdui Authors
@@ -164,6 +167,7 @@ func (q *Queries) ListEnvironments(ctx context.Context) ([]Environment, error) {
 			&i.LastSeenAt,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.KeyRotatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -197,6 +201,26 @@ func (q *Queries) SetEnvironmentEnrolToken(ctx context.Context, arg SetEnvironme
 	return result.RowsAffected()
 }
 
+const setEnvironmentKey = `-- name: SetEnvironmentKey :execrows
+UPDATE environments SET public_key = ?1, key_rotated_at = ?2
+WHERE id = ?3 AND length(public_key) > 0
+`
+
+type SetEnvironmentKeyParams struct {
+	PublicKey []byte
+	Now       int64
+	ID        string
+}
+
+// A rotated agent key (ADR-0073).
+func (q *Queries) SetEnvironmentKey(ctx context.Context, arg SetEnvironmentKeyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setEnvironmentKey, arg.PublicKey, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setEnvironmentSeen = `-- name: SetEnvironmentSeen :exec
 UPDATE environments SET agent_version = ?1, last_seen_at = ?2 WHERE id = ?3
 `
@@ -214,7 +238,7 @@ func (q *Queries) SetEnvironmentSeen(ctx context.Context, arg SetEnvironmentSeen
 
 const updateEnvironment = `-- name: UpdateEnvironment :one
 UPDATE environments SET name = ?1, default_namespace = ?2 WHERE id = ?3
-RETURNING id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at
+RETURNING id, name, default_namespace, public_key, enrol_token_hash, enrol_expires_at, agent_version, last_seen_at, created_by, created_at, key_rotated_at
 `
 
 type UpdateEnvironmentParams struct {
@@ -237,6 +261,7 @@ func (q *Queries) UpdateEnvironment(ctx context.Context, arg UpdateEnvironmentPa
 		&i.LastSeenAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.KeyRotatedAt,
 	)
 	return i, err
 }

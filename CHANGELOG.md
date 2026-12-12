@@ -29,10 +29,21 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   `<data-dir>/configs/<name>/` for its stacks to mount, rewritten in place on later deliveries.
   `/api/v1/configs`, `/api/v1/environments/<env>/configs`.
 
+### Security
+
+- Agents check the server's identity key on each TLS session instead of its certificate's
+  fingerprint (#101, ADR-0073): renewing the self-signed certificate (every ~2 years) or
+  switching to another certificate no longer disconnects every agent. Agents' signatures are
+  bound to the session too.
+- Agent keys are rotated every 90 days and on demand (*Rotate the agent's key* on the
+  Environments page, `POST /api/v1/environments/<env>/agent-key`).
+
 ### Upgrade notes
 
 - Database migrations 26 (environment tags and groups), 27 (scripts on the host, output of
-  schedule runs) and 28 (configs) are applied on start, with a backup.
+  schedule runs), 28 (configs) and 29 (agent key rotation) are applied on start, with a backup.
+- Upgrade the server and the agents, and let every agent connect once before changing the
+  server's certificate: agents learn the server's identity key on that connection.
 
 ## [0.3.0] - 2026-12-07
 

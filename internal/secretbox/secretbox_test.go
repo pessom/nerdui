@@ -66,3 +66,14 @@ func TestLoadBadKey(t *testing.T) {
 		}
 	}
 }
+
+func TestDerive(t *testing.T) {
+	key := make([]byte, 32)
+	b, _ := New(key)
+	a1, err := b.Derive("a")
+	a2, _ := b.Derive("a")
+	other, _ := b.Derive("b")
+	if err != nil || len(a1) != 32 || string(a1) != string(a2) || string(a1) == string(other) {
+		t.Fatalf("Derive = %x %x %x, %v", a1, a2, other, err)
+	}
+}

@@ -10,6 +10,7 @@ package agent
 import (
 	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"fmt"
 	"regexp"
@@ -50,17 +51,54 @@ type EnrolResponse struct {
 	Environment      string `json:"environment"`
 	Name             string `json:"name"`
 	DefaultNamespace string `json:"defaultNamespace"`
+	// ServerKey is the server's identity key (ADR-0073), set when the server serves TLS itself.
+	ServerKey []byte `json:"serverKey,omitempty"`
 }
 
-// challenge is the server's first message on a new tunnel.
+// challenge is the server's first message on a new tunnel. With TLS served by the server, it
+// proves the server's identity: ServerProof signs the nonce and the TLS session's keying
+// material with ServerKey (ADR-0073), so it is valid only on this connection.
 type challenge struct {
-	Nonce []byte `json:"nonce"`
+	Nonce       []byte `json:"nonce"`
+	ServerKey   []byte `json:"serverKey,omitempty"`
+	ServerProof []byte `json:"serverProof,omitempty"`
 }
 
-// proof is the agent's answer: its version and the signed nonce.
+// proof is the agent's answer: its version and the signed nonce. Bound signatures include
+// the TLS session's keying material, so they are not valid relayed to another connection.
 type proof struct {
 	Version   string `json:"version"`
 	Signature []byte `json:"signature"`
+	Bound     bool   `json:"bound,omitempty"`
+}
+
+// ekmLabel and ekmLength export keying material of the TLS session (RFC 5705) that both ends
+// sign: a man in the middle has two different sessions.
+const (
+	ekmLabel  = "EXPORTER-nerdui-agent-tunnel"
+	ekmLength = 32
+)
+
+// exportKeyingMaterial returns the keying material of a TLS session, or nil without TLS.
+func exportKeyingMaterial(cs *tls.ConnectionState) []byte {
+	if cs == nil {
+		return nil
+	}
+	ekm, err := cs.ExportKeyingMaterial(ekmLabel, nil, ekmLength)
+	if err != nil {
+		return nil
+	}
+	return ekm
+}
+
+// serverMessage is what the server signs with its identity key.
+func serverMessage(env string, nonce, ekm []byte) []byte {
+	return []byte("nerdui-server-identity\n" + env + "\n" + hex.EncodeToString(nonce) + "\n" + hex.EncodeToString(ekm))
+}
+
+// boundMessage is what an agent signs on a TLS connection.
+func boundMessage(env string, nonce, ekm []byte) []byte {
+	return []byte("nerdui-agent-connect-bound\n" + env + "\n" + hex.EncodeToString(nonce) + "\n" + hex.EncodeToString(ekm))
 }
 
 // verdict ends the handshake; Error is set when the server refuses the agent.
@@ -75,9 +113,21 @@ func signedMessage(env string, nonce []byte) []byte {
 	return []byte("nerdui-agent-connect\n" + env + "\n" + hex.EncodeToString(nonce))
 }
 
-// verifyProof checks the agent's signature with its enrolled key.
-func verifyProof(key []byte, env string, nonce []byte, p proof) bool {
-	return len(key) == ed25519.PublicKeySize && ed25519.Verify(key, signedMessage(env, nonce), p.Signature)
+// verifyProof checks the agent's signature with its enrolled key. ekm is the server's keying
+// material of the session; a bound signature needs it.
+func verifyProof(key []byte, env string, nonce, ekm []byte, p proof) bool {
+	if len(key) != ed25519.PublicKeySize {
+		return false
+	}
+	if p.Bound {
+		return ekm != nil && ed25519.Verify(key, boundMessage(env, nonce, ekm), p.Signature)
+	}
+	return ed25519.Verify(key, signedMessage(env, nonce), p.Signature)
+}
+
+// verifyServer checks the server's proof of its identity on this session.
+func verifyServer(key []byte, env string, ekm []byte, c challenge) bool {
+	return len(key) == ed25519.PublicKeySize && ekm != nil && ed25519.Verify(key, serverMessage(env, c.Nonce, ekm), c.ServerProof)
 }
 
 // HashToken returns the stored form of an enrolment token.

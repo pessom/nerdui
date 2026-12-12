@@ -2141,6 +2141,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environments/{env}/agent-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the key of a remote environment's agent
+         * @description Requires `environments:write` (#101, ADR-0073). The connected agent creates a new key,
+         *     the server stores it and the agent switches to it; keys are also rotated every 90 days
+         *     when the agent connects. 409 while the agent is offline, 502 when the agent fails.
+         */
+        post: operations["rotateAgentKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/info": {
         parameters: {
             query?: never;
@@ -5233,6 +5258,11 @@ export interface components {
             version?: string;
             /** Format: date-time */
             lastSeenAt?: string;
+            /**
+             * Format: date-time
+             * @description When the agent's key was last set (ADR-0073)
+             */
+            keyRotatedAt?: string;
         };
         EnvironmentRequest: {
             /** @description For creation: 1–32 lowercase letters, digits and dashes; not `local` */
@@ -10339,6 +10369,35 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    rotateAgentKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The environment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     getEnvironmentInfo: {
