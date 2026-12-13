@@ -85,10 +85,19 @@ type GitInfo struct {
 	PollInterval int64  `json:"pollInterval"`
 	// Webhook is true when the stack has a webhook token.
 	Webhook bool `json:"webhook"`
+	// Window limits automatic deploys to a change window (#92); nil allows them any time.
+	Window *GitWindow `json:"window,omitempty"`
 	// CheckedAt is the last check of the remote; RemoteCommit the newest remote commit when it
 	// is not checked out.
 	CheckedAt    *time.Time `json:"checkedAt,omitempty"`
 	RemoteCommit string     `json:"remoteCommit,omitempty"`
+}
+
+// GitWindow is the change window of a Git stack (gitstacks.Window, ADR-0074).
+type GitWindow struct {
+	Days  []int  `json:"days"`
+	Start string `json:"start"`
+	End   string `json:"end"`
 }
 
 // GitInfoFrom converts a stored Git stack.
@@ -106,6 +115,15 @@ func GitInfoFrom(r db.GitStack) *GitInfo {
 	if r.CheckedAt > 0 {
 		t := time.UnixMilli(r.CheckedAt).UTC()
 		g.CheckedAt = &t
+	}
+	if r.WindowDays != 0 {
+		g.Window = &GitWindow{Days: []int{}, Start: fmt.Sprintf("%02d:%02d", r.WindowStart/60, r.WindowStart%60),
+			End: fmt.Sprintf("%02d:%02d", r.WindowEnd/60, r.WindowEnd%60)}
+		for d := range 7 {
+			if r.WindowDays&(1<<d) != 0 {
+				g.Window.Days = append(g.Window.Days, d)
+			}
+		}
 	}
 	if r.CredentialID.Valid {
 		id := r.CredentialID.Int64

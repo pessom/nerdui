@@ -32,6 +32,8 @@ func (h *Handler) gitAutoRoutes(r chi.Router, g *authz.Guard) {
 type GitAutoRequest struct {
 	AutoUpdate   string `json:"autoUpdate"`
 	PollInterval int64  `json:"pollInterval"`
+	// Window limits automatic deploys to a change window (#92, ADR-0074); absent clears it.
+	Window *gitstacks.Window `json:"window"`
 }
 
 // PUT /api/v1/environments/{env}/stacks/{name}/git/auto  {"autoUpdate", "pollInterval"}
@@ -44,7 +46,15 @@ func (h *Handler) putGitAuto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := chi.URLParam(r, "name")
+	if err := gitstacks.CheckWindow(req.Window); err != nil {
+		httpjson.WriteErr(w, r, h.Logger, err)
+		return
+	}
 	if err := h.GitStacks.SetAuto(r.Context(), name, req.AutoUpdate, req.PollInterval); err != nil {
+		httpjson.WriteErr(w, r, h.Logger, err)
+		return
+	}
+	if err := h.GitStacks.SetWindow(r.Context(), name, req.Window); err != nil {
 		httpjson.WriteErr(w, r, h.Logger, err)
 		return
 	}

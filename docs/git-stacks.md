@@ -51,6 +51,15 @@ Under **Automatic updates** on the stack page (see [ADR-0040](adr/0040-git-stack
 - **Check the repository**: how often nerdui asks the repository for new commits, or *No
   polling* to rely on the webhook. A check transfers no files.
 
+### Change windows
+
+With *Pull and redeploy*, **Deploy only in a change window** limits automatic deploys to chosen
+weekdays between two times, in the server's time zone, e.g. Monday to Friday from 22:00 to
+06:00 (a window ending before it starts runs past midnight; equal times allow the whole day).
+A commit found outside the window is recorded — the stack shows *new commit* and a
+notification says it waits — and deployed once the window opens. Deploying by hand is not
+limited. See [ADR-0074](adr/0074-change-windows.md).
+
 ### Webhook
 
 **Create webhook** shows a URL with a secret token, only once. Add it to the repository as a

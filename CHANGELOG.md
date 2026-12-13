@@ -13,6 +13,13 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   its encrypted archives in a backup target (S3-compatible storage or a host directory, as for
   volume backups), in `nerdui-backups/`, keeping the newest ones. A target used by such a
   schedule cannot be deleted.
+- Change windows of Git stacks (#92, ADR-0074): automatic deploys of a Git stack can be limited to
+  weekdays and hours (*Deploy only in a change window*); commits found outside wait and are
+  deployed when the window opens. Manual deploys are not limited.
+
+### Upgrade notes
+
+- Database migration 30 (change windows of Git stacks) is applied on start, with a backup.
 
 ## [0.4.0-rc.1] - 2026-12-13
 

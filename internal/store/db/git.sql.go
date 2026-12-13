@@ -169,7 +169,7 @@ func (q *Queries) GetGitCredential(ctx context.Context, id int64) (GitCredential
 }
 
 const getGitStack = `-- name: GetGitStack :one
-SELECT name, url, ref, full_ref, compose_path, credential_id, commit_hash, commit_message, commit_author, commit_at, pulled_at, last_error, created_at, auto_update, poll_interval, webhook_hash, checked_at, remote_hash FROM git_stacks WHERE name = ?
+SELECT name, url, ref, full_ref, compose_path, credential_id, commit_hash, commit_message, commit_author, commit_at, pulled_at, last_error, created_at, auto_update, poll_interval, webhook_hash, checked_at, remote_hash, window_days, window_start, window_end FROM git_stacks WHERE name = ?
 `
 
 func (q *Queries) GetGitStack(ctx context.Context, name string) (GitStack, error) {
@@ -194,12 +194,15 @@ func (q *Queries) GetGitStack(ctx context.Context, name string) (GitStack, error
 		&i.WebhookHash,
 		&i.CheckedAt,
 		&i.RemoteHash,
+		&i.WindowDays,
+		&i.WindowStart,
+		&i.WindowEnd,
 	)
 	return i, err
 }
 
 const getGitStackByWebhook = `-- name: GetGitStackByWebhook :one
-SELECT name, url, ref, full_ref, compose_path, credential_id, commit_hash, commit_message, commit_author, commit_at, pulled_at, last_error, created_at, auto_update, poll_interval, webhook_hash, checked_at, remote_hash FROM git_stacks WHERE webhook_hash = ? AND webhook_hash != ''
+SELECT name, url, ref, full_ref, compose_path, credential_id, commit_hash, commit_message, commit_author, commit_at, pulled_at, last_error, created_at, auto_update, poll_interval, webhook_hash, checked_at, remote_hash, window_days, window_start, window_end FROM git_stacks WHERE webhook_hash = ? AND webhook_hash != ''
 `
 
 func (q *Queries) GetGitStackByWebhook(ctx context.Context, webhookHash string) (GitStack, error) {
@@ -224,6 +227,9 @@ func (q *Queries) GetGitStackByWebhook(ctx context.Context, webhookHash string) 
 		&i.WebhookHash,
 		&i.CheckedAt,
 		&i.RemoteHash,
+		&i.WindowDays,
+		&i.WindowStart,
+		&i.WindowEnd,
 	)
 	return i, err
 }
@@ -322,7 +328,7 @@ func (q *Queries) ListGitKnownHosts(ctx context.Context) ([]GitKnownHost, error)
 }
 
 const listGitStacks = `-- name: ListGitStacks :many
-SELECT name, url, ref, full_ref, compose_path, credential_id, commit_hash, commit_message, commit_author, commit_at, pulled_at, last_error, created_at, auto_update, poll_interval, webhook_hash, checked_at, remote_hash FROM git_stacks ORDER BY name
+SELECT name, url, ref, full_ref, compose_path, credential_id, commit_hash, commit_message, commit_author, commit_at, pulled_at, last_error, created_at, auto_update, poll_interval, webhook_hash, checked_at, remote_hash, window_days, window_start, window_end FROM git_stacks ORDER BY name
 `
 
 func (q *Queries) ListGitStacks(ctx context.Context) ([]GitStack, error) {
@@ -353,6 +359,9 @@ func (q *Queries) ListGitStacks(ctx context.Context) ([]GitStack, error) {
 			&i.WebhookHash,
 			&i.CheckedAt,
 			&i.RemoteHash,
+			&i.WindowDays,
+			&i.WindowStart,
+			&i.WindowEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -464,6 +473,31 @@ type SetGitStackWebhookParams struct {
 
 func (q *Queries) SetGitStackWebhook(ctx context.Context, arg SetGitStackWebhookParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setGitStackWebhook, arg.WebhookHash, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setGitStackWindow = `-- name: SetGitStackWindow :execrows
+UPDATE git_stacks SET window_days = ?1, window_start = ?2, window_end = ?3
+WHERE name = ?4
+`
+
+type SetGitStackWindowParams struct {
+	WindowDays  int64
+	WindowStart int64
+	WindowEnd   int64
+	Name        string
+}
+
+func (q *Queries) SetGitStackWindow(ctx context.Context, arg SetGitStackWindowParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setGitStackWindow,
+		arg.WindowDays,
+		arg.WindowStart,
+		arg.WindowEnd,
+		arg.Name,
+	)
 	if err != nil {
 		return 0, err
 	}

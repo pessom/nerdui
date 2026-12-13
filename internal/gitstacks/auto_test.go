@@ -14,6 +14,7 @@ import (
 
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/notify"
+	"github.com/pessom/nerdui/internal/store/db"
 )
 
 // syncJobs runs jobs inline.
@@ -149,5 +150,94 @@ func TestAutoPoll(t *testing.T) {
 	a.Poll(ctx)
 	if len(events) != 3 || events[2].Object != "stack/web@"+Short(third.String()) {
 		t.Errorf("third commit events %+v", events)
+	}
+}
+
+func TestInWindow(t *testing.T) {
+	p, err := windowParams("web", &Window{Days: []int{1, 2, 3, 4, 5}, Start: "22:00", End: "06:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := dbStack(p)
+	at := func(day, hh, mm int) time.Time { return time.Date(2027, 3, day, hh, mm, 0, 0, time.UTC) } // 2027-03-01 is a Monday
+	for _, c := range []struct {
+		t    time.Time
+		want bool
+	}{
+		{at(1, 23, 0), true},  // Monday evening
+		{at(2, 5, 59), true},  // Tuesday morning, after Monday
+		{at(2, 6, 0), false},  // the end is excluded
+		{at(1, 12, 0), false}, // Monday noon
+		{at(1, 3, 0), false},  // Monday morning: Sunday is not allowed
+		{at(6, 3, 0), true},   // Saturday morning, after Friday
+		{at(6, 23, 0), false}, // Saturday evening
+	} {
+		if got := InWindow(r, c.t); got != c.want {
+			t.Errorf("%s: %v, want %v", c.t.Format("Mon 15:04"), got, c.want)
+		}
+	}
+	day, _ := windowParams("web", &Window{Days: []int{0}, Start: "10:00", End: "12:00"})
+	if r := dbStack(day); !InWindow(r, at(7, 11, 0)) || InWindow(r, at(7, 12, 0)) || InWindow(r, at(1, 11, 0)) {
+		t.Error("daytime window")
+	}
+	whole, _ := windowParams("web", &Window{Days: []int{6}, Start: "00:00", End: "00:00"})
+	if r := dbStack(whole); !InWindow(r, at(6, 23, 59)) || InWindow(r, at(7, 0, 0)) {
+		t.Error("whole-day window")
+	}
+	for _, bad := range []*Window{{Start: "25:00", End: "02:00", Days: []int{1}}, {Days: []int{7}, Start: "01:00", End: "02:00"}, {Start: "01:00", End: "02:00"}} {
+		if err := CheckWindow(bad); !errdefs.IsInvalidArgument(err) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+	if !InWindow(dbStack(db.SetGitStackWindowParams{}), at(1, 1, 0)) {
+		t.Error("no window must allow always")
+	}
+}
+
+func dbStack(p db.SetGitStackWindowParams) db.GitStack {
+	return db.GitStack{Name: p.Name, WindowDays: p.WindowDays, WindowStart: p.WindowStart, WindowEnd: p.WindowEnd}
+}
+
+// TestAutoDeployWaitsForWindow: outside the change window a new commit waits; polling deploys
+// it once the window opens (#92).
+func TestAutoDeployWaitsForWindow(t *testing.T) {
+	ctx := context.Background()
+	src := newSource(t)
+	src.commit(map[string]string{"compose.yaml": "services: {}\n"}, "first")
+	s := newService(t)
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.Local) // Monday noon
+	s.Now = func() time.Time { return now }
+	if _, err := s.Create(ctx, CreateRequest{Name: "web", URL: "file://" + src.dir}); err != nil {
+		t.Fatal(err)
+	}
+	var events []notify.Event
+	runner := &syncJobs{}
+	a := &Auto{Service: s, Jobs: runner, Notify: func(e notify.Event) { events = append(events, e) }}
+	if err := s.SetAuto(ctx, "web", AutoDeploy, 300); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetWindow(ctx, "web", &Window{Days: []int{1}, Start: "22:00", End: "23:00"}); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := s.Get(ctx, "web"); WindowOf(row) == nil || WindowOf(row).Start != "22:00" {
+		t.Fatalf("window = %+v", WindowOf(row))
+	}
+	second := src.commit(map[string]string{"compose.yaml": "services: {web: {image: nginx}}\n"}, "second")
+	a.Poll(ctx)
+	row, _ := s.Get(ctx, "web")
+	if len(runner.got) != 0 || row.RemoteHash != second.String() || len(events) != 1 || !strings.Contains(events[0].Title, "waits") {
+		t.Fatalf("outside the window: %+v %v %+v", row, runner.got, events)
+	}
+	now = now.Add(10*time.Hour + 5*time.Minute) // 22:05
+	a.Poll(ctx)
+	row, _ = s.Get(ctx, "web")
+	if len(runner.got) != 1 || row.CommitHash != second.String() {
+		t.Fatalf("in the window: %+v %v", row, runner.got)
+	}
+	if err := s.SetWindow(ctx, "web", nil); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := s.Get(ctx, "web"); WindowOf(row) != nil {
+		t.Fatal("window not cleared")
 	}
 }

@@ -37,6 +37,7 @@ type Store interface {
 	SetGitStackError(ctx context.Context, arg db.SetGitStackErrorParams) error
 	DeleteGitStack(ctx context.Context, name string) (int64, error)
 	SetGitStackAuto(ctx context.Context, arg db.SetGitStackAutoParams) (int64, error)
+	SetGitStackWindow(ctx context.Context, arg db.SetGitStackWindowParams) (int64, error)
 	SetGitStackWebhook(ctx context.Context, arg db.SetGitStackWebhookParams) (int64, error)
 	GetGitStackByWebhook(ctx context.Context, webhookHash string) (db.GitStack, error)
 	SetGitStackChecked(ctx context.Context, arg db.SetGitStackCheckedParams) error
