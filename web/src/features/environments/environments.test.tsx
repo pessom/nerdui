@@ -5,6 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, signedIn } from "../../test/render";
 import { SilentWebSocket, envStatus, fakeApi, json, viewerSession } from "../../test/server";
+import { findOption } from "../../test/options";
 
 const local = {
   id: "local",
@@ -126,9 +127,7 @@ describe("environments", () => {
     expect(screen.queryByRole("heading", { name: "Containers" })).not.toBeInTheDocument();
     // The selector tells offline environments apart.
     fireEvent.click(screen.getByLabelText("Environment", { selector: "input" }));
-    expect(
-      await screen.findByRole("option", { name: "Edge host (offline)", hidden: true }),
-    ).toBeInTheDocument();
+    expect(await findOption("Edge host (offline)")).toBeInTheDocument();
   });
 
   it("is hidden from users who cannot manage environments", async () => {
@@ -260,7 +259,7 @@ describe("environments", () => {
     fireEvent.click(within(dialog).getByText("Chosen environments"));
     const envs = within(dialog).getByLabelText("Environments");
     fireEvent.click(envs);
-    fireEvent.click(await screen.findByRole("option", { name: "Edge host", hidden: true }));
+    fireEvent.click(await findOption("Edge host"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === "POST")?.body).toEqual({
@@ -479,7 +478,7 @@ describe("environments", () => {
     fireEvent.click(within(table).getByRole("button", { name: "Deliver nginx" }));
     dialog = await screen.findByRole("dialog", { name: "Deliver nginx" });
     fireEvent.click(within(dialog).getByLabelText(/^Group/, { selector: "input" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Production (1)", hidden: true }));
+    fireEvent.click(await findOption("Production (1)"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Deliver" }));
     await waitFor(() =>
       expect(calls.find((c) => c.path.endsWith("/deliver"))?.body).toEqual({

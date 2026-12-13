@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, signedIn } from "../../test/render";
 import { SilentWebSocket, fakeApi, json } from "../../test/server";
 import { groupByProject, type Container } from "./format";
+import { findOption } from "../../test/options";
 
 const base = "/api/v1/environments/local/containers";
 
@@ -51,7 +52,7 @@ describe("containers of all namespaces (#276)", () => {
     expect(screen.queryByRole("columnheader", { name: /Namespace/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("Namespace", { selector: "input" }));
-    fireEvent.click(await screen.findByRole("option", { name: "<All namespaces>", hidden: true }));
+    fireEvent.click(await findOption("<All namespaces>"));
     await waitFor(() => expect(router.state.location.search).toEqual({ ns: "*" }));
     expect(await screen.findByText("kube-proxy")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Namespace/ })).toBeInTheDocument();

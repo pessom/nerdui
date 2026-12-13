@@ -8,6 +8,7 @@ import { renderApp, signedIn } from "../../test/render";
 import { SilentWebSocket, envStatus, fakeApi, json } from "../../test/server";
 import { execPath, splitCommand } from "./exec";
 import type { ExecState } from "./ExecTerminal";
+import { findOption } from "../../test/options";
 
 const states: ((s: ExecState) => void)[] = [];
 vi.mock("./ExecTerminal", () => ({
@@ -77,7 +78,7 @@ describe("terminal tab", () => {
     setup("running");
     renderApp(`/env/local/containers/${id}?tab=terminal`);
     fireEvent.click(await screen.findByLabelText("Command", { selector: "input" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Custom command…", hidden: true }));
+    fireEvent.click(await findOption("Custom command…"));
     fireEvent.change(screen.getByLabelText("Custom command"), {
       target: { value: "psql -U postgres" },
     });

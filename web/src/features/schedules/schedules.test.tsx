@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderApp, signedIn } from "../../test/render";
 import { fakeApi, json } from "../../test/server";
 import { describeCron, describeTask, formatSeconds, type Schedule } from "./kinds";
+import { findOption } from "../../test/options";
 
 const prune: Schedule = {
   id: 1,
@@ -213,9 +214,7 @@ describe("schedules page", () => {
     const dialog = await screen.findByRole("dialog", { name: "New schedule" });
     fireEvent.change(within(dialog).getByLabelText(/^Name\W*$/), { target: { value: "Uptime" } });
     fireEvent.click(within(dialog).getByLabelText("Task", { selector: "input" }));
-    fireEvent.click(
-      await screen.findByRole("option", { name: "Script on the host", hidden: true }),
-    );
+    fireEvent.click(await findOption("Script on the host"));
     fireEvent.change(await within(dialog).findByLabelText(/^Script/), {
       target: { value: "uptime" },
     });

@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, signedIn } from "../../test/render";
 import { SilentWebSocket, fakeApi, json, type Call } from "../../test/server";
+import { findOption } from "../../test/options";
 
 const base = "/api/v1/environments/local/containers";
 
@@ -20,7 +21,7 @@ const listedNamespaces = (calls: Call[]) =>
 
 async function chooseNamespace(name: string) {
   fireEvent.click(await screen.findByLabelText("Namespace", { selector: "input" }));
-  fireEvent.click(await screen.findByRole("option", { name, hidden: true }));
+  fireEvent.click(await findOption(name));
 }
 
 describe("namespace selector", () => {

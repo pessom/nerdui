@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderApp, signedIn } from "../../test/render";
 import { fakeApi, json } from "../../test/server";
+import { findOption } from "../../test/options";
 
 const entry = (id: number, extra: Record<string, unknown>) => ({
   id,
@@ -57,7 +58,7 @@ describe("audit log", () => {
     expect(exportLink.getAttribute("href")).toMatch(/^\/api\/v1\/audit\/export\?since=/);
 
     fireEvent.click(screen.getByLabelText("Result", { selector: "input" }));
-    fireEvent.click(await screen.findByRole("option", { name: "failed", hidden: true }));
+    fireEvent.click(await findOption("failed"));
     expect(await screen.findByText("No entries match.")).toBeInTheDocument();
     await waitFor(() =>
       expect(
