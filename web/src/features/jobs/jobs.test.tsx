@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "../../api/queries";
 import { renderApp, signedIn } from "../../test/render";
 import { SilentWebSocket, fakeApi, json } from "../../test/server";
+import { findOption } from "../../test/options";
 
 vi.mock("./JobTerminal", () => ({
   default: ({ jobId }: { jobId: string }) => <pre aria-label="Job output">output of {jobId}</pre>,
@@ -99,7 +100,7 @@ describe("jobs", () => {
     const dialog = await screen.findByRole("dialog", { name: "Pull image" });
     fireEvent.change(within(dialog).getByLabelText(/^Image/), { target: { value: "alpine" } });
     fireEvent.click(within(dialog).getByLabelText("Platform", { selector: "input" }));
-    fireEvent.click(await screen.findByRole("option", { name: /All platforms/, hidden: true }));
+    fireEvent.click(await findOption(/All platforms/));
     fireEvent.click(within(dialog).getByRole("button", { name: "Pull" }));
     expect(await within(dialog).findByText(/busy with job/)).toBeInTheDocument();
     expect(calls.find((c) => c.path.endsWith("/images/pull"))?.body).toEqual({

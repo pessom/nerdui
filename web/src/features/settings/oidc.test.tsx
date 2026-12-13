@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderApp, signedIn } from "../../test/render";
 import { fakeApi, json, unauthenticated } from "../../test/server";
+import { findOption } from "../../test/options";
 
 describe("single sign-on", () => {
   it("shows the provider's button and the reason of a failed sign-in", async () => {
@@ -105,7 +106,7 @@ describe("single sign-on", () => {
 
     async function choose(card: HTMLElement, provider: string) {
       fireEvent.click(within(card).getByLabelText("Provider", { selector: "input" }));
-      fireEvent.click(await screen.findByRole("option", { name: provider, hidden: true }));
+      fireEvent.click(await findOption(provider));
     }
 
     it("fills the empty fields, keeps the typed ones and the secret", async () => {

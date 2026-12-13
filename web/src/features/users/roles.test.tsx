@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserDetail } from "../../api/queries";
 import { renderApp, signedIn } from "../../test/render";
 import { SilentWebSocket, fakeApi, json, roles, viewerSession } from "../../test/server";
+import { findOption } from "../../test/options";
 
 const bob: UserDetail = {
   id: 2,
@@ -67,7 +68,7 @@ describe("roles", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Change role", hidden: true }));
     const change = await screen.findByRole("dialog", { name: "Role of bob" });
     fireEvent.click(within(change).getByLabelText(/^Role/, { selector: "input" }));
-    fireEvent.click(await screen.findByRole("option", { name: "deployer", hidden: true }));
+    fireEvent.click(await findOption("deployer"));
     fireEvent.click(within(change).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ role: "deployer" }),

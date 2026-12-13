@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderApp, signedIn } from "../../test/render";
 import { fakeApi, json } from "../../test/server";
+import { findOption } from "../../test/options";
 
 describe("incoming webhooks", () => {
   it("creates a webhook for a container, shows its URL once and replaces it", async () => {
@@ -39,7 +40,7 @@ describe("incoming webhooks", () => {
     fireEvent.change(within(dialog).getByLabelText(/^Name\W*$/), { target: { value: "ci-api" } });
     fireEvent.click(within(dialog).getByText("Container"));
     fireEvent.click(within(dialog).getByLabelText(/^Container \*/, { selector: "input" }));
-    fireEvent.click(await screen.findByRole("option", { name: "api", hidden: true }));
+    fireEvent.click(await findOption("api"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     const shown = await screen.findByRole("dialog", { name: "Webhook URL" });

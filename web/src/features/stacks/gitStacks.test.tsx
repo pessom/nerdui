@@ -7,6 +7,7 @@ import type { GitCredential, Job } from "../../api/queries";
 import { renderApp, signedIn } from "../../test/render";
 import { SilentWebSocket, fakeApi, json } from "../../test/server";
 import { isSSH, repoName, webURL } from "./gitUrl";
+import { findOption, getOption, queryOption } from "../../test/options";
 
 vi.mock("../jobs/JobTerminal", () => ({
   default: ({ jobId }: { jobId: string }) => <pre aria-label="Job output">output of {jobId}</pre>,
@@ -117,11 +118,9 @@ describe("Git stacks", () => {
     });
     // HTTPS URLs offer only token credentials.
     fireEvent.click(await within(dialog).findByLabelText(/^Credential/, { selector: "input" }));
-    expect(await screen.findByRole("option", { name: "github", hidden: true })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("option", { name: "deploy-key", hidden: true }),
-    ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("option", { name: "github", hidden: true }));
+    expect(await findOption("github")).toBeInTheDocument();
+    expect(queryOption("deploy-key")).not.toBeInTheDocument();
+    fireEvent.click(getOption("github"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Clone and deploy" }));
 
     const panel = await screen.findByRole("dialog", { name: "Jobs" });
@@ -300,7 +299,7 @@ describe("Git stack automatic updates", () => {
     const interval = within(auto).getByLabelText("Check the repository", { selector: "input" });
     expect(interval).toBeDisabled();
     fireEvent.click(within(auto).getByLabelText("On a new commit", { selector: "input" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Pull and redeploy", hidden: true }));
+    fireEvent.click(await findOption("Pull and redeploy"));
     await waitFor(() =>
       expect(calls.find((c) => c.path === `${base}/web/git/auto`)?.body).toEqual({
         autoUpdate: "deploy",
@@ -309,7 +308,7 @@ describe("Git stack automatic updates", () => {
     );
     await waitFor(() => expect(interval).toBeEnabled());
     fireEvent.click(interval);
-    fireEvent.click(await screen.findByRole("option", { name: "Every 15 minutes", hidden: true }));
+    fireEvent.click(await findOption("Every 15 minutes"));
     await waitFor(() =>
       expect(calls.filter((c) => c.path === `${base}/web/git/auto`).at(-1)?.body).toEqual({
         autoUpdate: "deploy",

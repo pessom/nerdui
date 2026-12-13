@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Image, ImageUpdateOverview } from "../../api/queries";
 import { renderApp, signedIn } from "../../test/render";
 import { SilentWebSocket, fakeApi, json } from "../../test/server";
+import { findOption } from "../../test/options";
 
 const image = (name: string, digest: string): Image => ({
   namespace: "default",
@@ -174,7 +175,7 @@ describe("image updates", () => {
       selector: "input",
     });
     fireEvent.click(delay);
-    fireEvent.click(await screen.findByRole("option", { name: "3 days", hidden: true }));
+    fireEvent.click(await findOption("3 days"));
     await waitFor(() =>
       expect(
         calls.find((c) => c.method === "PUT" && c.path.endsWith("/settings/auto-updates"))?.body,
@@ -183,9 +184,7 @@ describe("image updates", () => {
 
     // Safe updates (#55).
     fireEvent.click(within(log).getByLabelText("Scan before updating", { selector: "input" }));
-    fireEvent.click(
-      await screen.findByRole("option", { name: "Block more critical or high", hidden: true }),
-    );
+    fireEvent.click(await findOption("Block more critical or high"));
     await waitFor(() =>
       expect(
         calls.filter((c) => c.method === "PUT" && c.path.endsWith("/settings/auto-updates")).at(-1)
@@ -195,7 +194,7 @@ describe("image updates", () => {
     fireEvent.click(
       within(log).getByLabelText("Roll back unhealthy containers", { selector: "input" }),
     );
-    fireEvent.click(await screen.findByRole("option", { name: "1 minute", hidden: true }));
+    fireEvent.click(await findOption("1 minute"));
     await waitFor(() =>
       expect(
         calls.filter((c) => c.method === "PUT" && c.path.endsWith("/settings/auto-updates")).at(-1)
