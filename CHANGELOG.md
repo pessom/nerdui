@@ -7,6 +7,18 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.4.0-rc.1] - 2026-12-13
+
+First release candidate of 0.4, for fleets of hosts: no more features are planned for 0.4.0.
+Highlights:
+
+- environment tags and groups, static or by tags;
+- deploying a stack to every host of a group in one job;
+- scripts on the host, on a schedule, once or on a group;
+- configuration files delivered to the hosts of a group;
+- agents check the server's identity per TLS session, so its certificate can change; agent
+  keys are rotated.
+
 ### Added
 
 - Environment tags and groups (#103, ADR-0069): tag environments, the local one too, on the
@@ -37,6 +49,14 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   bound to the session too.
 - Agent keys are rotated every 90 days and on demand (*Rotate the agent's key* on the
   Environments page, `POST /api/v1/environments/<env>/agent-key`).
+- Go 1.27.5 and golang.org/x/net 0.64.0: fixes in net/http and HTTP/2 (GO-2026-7039,
+  GO-2026-7049, GO-2026-7051, GO-2026-7052).
+
+### Changed
+
+- Dependency updates: Mantine 9.9, golang.org/x/sys 0.51, modernc.org/sqlite 1.64,
+  filippo.io/age 1.4, github.com/coder/websocket 1.8.16, golang.org/x/crypto 0.60, node
+  26.14 in the container image.
 
 ### Upgrade notes
 
@@ -896,7 +916,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.4.0-rc.1...HEAD
+[0.4.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.3.0...v0.4.0-rc.1
 [0.3.0]: https://github.com/pessom/nerdui/compare/v0.3.0-rc.1...v0.3.0
 [0.3.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.6...v0.3.0-rc.1
 [0.3.0-alpha.6]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.5...v0.3.0-alpha.6
