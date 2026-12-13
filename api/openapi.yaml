@@ -2633,6 +2633,29 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/agent-key:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    post:
+      tags: [environments]
+      operationId: rotateAgentKey
+      summary: Rotate the key of a remote environment's agent
+      description: |
+        Requires `environments:write` (#101, ADR-0073). The connected agent creates a new key,
+        the server stores it and the agent switches to it; keys are also rotated every 90 days
+        when the agent connects. 409 while the agent is offline, 502 when the agent fails.
+      responses:
+        "200":
+          description: The environment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Environment" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/info:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -6442,6 +6465,7 @@ components:
         compatible: { type: boolean, description: False while a connected agent runs another nerdui major.minor }
         version: { type: string }
         lastSeenAt: { type: string, format: date-time }
+        keyRotatedAt: { type: string, format: date-time, description: "When the agent's key was last set (ADR-0073)" }
     EnvironmentRequest:
       type: object
       required: [name]

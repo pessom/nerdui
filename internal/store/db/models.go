@@ -93,6 +93,7 @@ type Environment struct {
 	LastSeenAt       int64
 	CreatedBy        string
 	CreatedAt        int64
+	KeyRotatedAt     int64
 }
 
 type EnvironmentGroup struct {

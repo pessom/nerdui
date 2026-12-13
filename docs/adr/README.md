@@ -81,3 +81,4 @@ We record significant architectural decisions as ADRs
 | 0070 | [Deploying a stack to a group](0070-group-deploys.md) | Accepted |
 | 0071 | [Scripts on the host](0071-host-scripts.md) | Accepted |
 | 0072 | [Configuration files for hosts](0072-host-configs.md) | Accepted |
+| 0073 | [Server identity and key rotation for agents](0073-agent-identity.md) | Accepted |

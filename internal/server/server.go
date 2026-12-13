@@ -126,8 +126,10 @@ type Config struct {
 	ConfigsDir string
 	// Agent serves nerdui in agent mode (ADR-0062): only the API, to the server through the
 	// tunnel, which has authorized every request already. Auth is not used.
-	Agent  bool
-	Logger *slog.Logger
+	Agent bool
+	// AgentKeys rotates the agent's key (agent mode, ADR-0073).
+	AgentKeys api.AgentKeys
+	Logger    *slog.Logger
 }
 
 // VersionResponse is returned by GET /api/v1/version. Keep in sync with api/openapi.yaml.
@@ -190,7 +192,7 @@ func New(cfg Config) http.Handler {
 		VolumeBackups: cfg.VolumeBackups, Templates: cfg.Templates,
 		HostMetrics: cfg.HostMetrics, BuildDir: cfg.BuildDir,
 		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, RunScript: cfg.RunScript,
-		Configs: cfg.Configs, ConfigsDir: configs.Dir{Path: cfg.ConfigsDir}, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
+		Configs: cfg.Configs, ConfigsDir: configs.Dir{Path: cfg.ConfigsDir}, AgentKeys: cfg.AgentKeys, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
 	}
 	if cfg.Agent {
 		// The server checked the user's permissions; it says whether they include host:exec.

@@ -69,6 +69,13 @@ An environment can be:
 
 ## Upgrading
 
+The server proves its identity to agents with a key bound to each TLS session
+([ADR-0073](adr/0073-agent-identity.md)), so renewing or replacing its certificate does not
+disconnect them. An agent enrolled with an older version learns that key the first time it
+connects after both are upgraded: let every agent connect once before changing the server's
+certificate. Agents' own keys are rotated every 90 days, or with the rotate button on the
+**Environments** page while the agent is online.
+
 Upgrade the server and the agents to the same version: install the new binary on each host and
 restart `nerdui-agent`. While versions differ, the environments of older agents are unavailable.
 

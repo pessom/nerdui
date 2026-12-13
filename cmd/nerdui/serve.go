@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -334,7 +335,14 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	if agentMode {
 		ui = nil
 	} else {
-		agents = &agent.Hub{Store: st.Write(), Version: version.Version, Logger: logger,
+		// The server proves its identity to agents with a key derived from the secret key, which
+		// backups keep (ADR-0073).
+		seed, err := box.Derive("nerdui agent tunnel server identity v1")
+		if err != nil {
+			closeLn()
+			return err
+		}
+		agents = &agent.Hub{Store: st.Write(), Version: version.Version, Logger: logger, Identity: ed25519.NewKeyFromSeed(seed),
 			Reports: func(_ string, r agent.Report) {
 				for _, ev := range r.Events {
 					notifier.Notify(ev)
@@ -372,7 +380,13 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			AutoUpdates:   autoUpdates,
 			Notifications: st.Write(), Notifier: notifier, Audit: auditLog,
 			EnvStore: envStore, EnvGroups: envGroups, Configs: hostCfgs, ConfigsDir: filepath.Join(cfg.DataDir, "configs"), Agents: agents, Fingerprint: func() string { return fingerprint },
-			Agent:  agentMode,
+			Agent: agentMode,
+			AgentKeys: func() api.AgentKeys {
+				if agentMode {
+					return agent.Keys{Dir: cfg.DataDir}
+				}
+				return nil
+			}(),
 			Logger: logger,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

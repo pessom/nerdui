@@ -78,7 +78,8 @@ image updates, automatic updates, events and the audit log.
   API back through it (enrolment renewal, audit and notification forwarding).
 - Only the server's port is needed. The server's certificate is pinned by the agent: the
   enrolment command contains its SHA-256 fingerprint, so self-signed certificates (ADR-0005)
-  are safe.
+  are safe. (Since ADR-0073 the agent checks the server's identity key on each TLS session
+  instead, once it knows it, so the certificate can change.)
 
 ### Enrolment and identity
 

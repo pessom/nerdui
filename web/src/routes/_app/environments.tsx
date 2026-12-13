@@ -21,12 +21,14 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
+import { notifications } from "@mantine/notifications";
 import {
   IconCheck,
   IconCopy,
   IconKey,
   IconPencil,
   IconPlus,
+  IconRefresh,
   IconTag,
   IconTrash,
 } from "@tabler/icons-react";
@@ -69,6 +71,15 @@ function EnvironmentsPage() {
     }),
     onSuccess: setEnrolment,
   });
+  // Rotating an agent's key (ADR-0073).
+  const rotate = useMutation({
+    mutationFn: (e: Environment) =>
+      unwrap(api.POST("/api/v1/environments/{env}/agent-key", { params: { path: { env: e.id } } })),
+    onSuccess: (e) => {
+      void refresh();
+      notifications.show({ color: "teal", message: `The key of ${e.name}'s agent was rotated` });
+    },
+  });
 
   return (
     <Stack>
@@ -92,6 +103,11 @@ function EnvironmentsPage() {
       {envs.isError && (
         <Alert color="red" title="Cannot list environments">
           {envs.error.message}
+        </Alert>
+      )}
+      {rotate.isError && (
+        <Alert color="red" title="Cannot rotate the agent's key">
+          {rotate.error.message}
         </Alert>
       )}
       {newToken.isError && (
@@ -127,7 +143,7 @@ function EnvironmentsPage() {
                   <Table.Th>Tags</Table.Th>
                   <Table.Th>Agent version</Table.Th>
                   <Table.Th>Last seen</Table.Th>
-                  <Table.Th w={140} />
+                  <Table.Th w={170} />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -184,6 +200,24 @@ function EnvironmentsPage() {
                             </Tooltip>
                             {e.kind === "agent" && (
                               <>
+                                <Tooltip
+                                  label={
+                                    e.agent?.keyRotatedAt
+                                      ? `Rotate the agent's key (last ${new Date(e.agent.keyRotatedAt).toLocaleDateString()})`
+                                      : "Rotate the agent's key"
+                                  }
+                                >
+                                  <ActionIcon
+                                    variant="subtle"
+                                    color="gray"
+                                    aria-label={`Rotate the key of ${e.name}`}
+                                    disabled={!e.agent?.online}
+                                    loading={rotate.isPending && rotate.variables?.id === e.id}
+                                    onClick={() => rotate.mutate(e)}
+                                  >
+                                    <IconRefresh size={16} />
+                                  </ActionIcon>
+                                </Tooltip>
                                 <Tooltip label="New enrolment token">
                                   <ActionIcon
                                     variant="subtle"

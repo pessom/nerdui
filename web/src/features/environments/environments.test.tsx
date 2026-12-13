@@ -488,4 +488,29 @@ describe("environments", () => {
       }),
     );
   });
+  it("rotates the key of an online agent (#101)", async () => {
+    const online = {
+      ...edge,
+      agent: {
+        ...edge.agent,
+        online: true,
+        compatible: true,
+        keyRotatedAt: "2027-01-01T00:00:00Z",
+      },
+    };
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/environments": () => json(200, { environments: [local, online] }),
+      "POST /api/v1/environments/edge/agent-key": () =>
+        json(200, { ...online, agent: { ...online.agent, keyRotatedAt: "2027-03-01T10:00:00Z" } }),
+    });
+    renderApp("/environments");
+    const table = await screen.findByRole("table");
+    const row = within(table).getByText("Edge host").closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Rotate the key of Edge host" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/agent-key"))).toBe(true),
+    );
+    expect(await screen.findByText("The key of Edge host's agent was rotated")).toBeInTheDocument();
+  });
 });
