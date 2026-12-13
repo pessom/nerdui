@@ -76,3 +76,7 @@ INSERT INTO git_known_hosts (host, key, created_at) VALUES (@host, @key, @now) O
 
 -- name: DeleteGitHostKeys :execrows
 DELETE FROM git_known_hosts WHERE host = ?;
+
+-- name: SetGitStackWindow :execrows
+UPDATE git_stacks SET window_days = @window_days, window_start = @window_start, window_end = @window_end
+WHERE name = @name;

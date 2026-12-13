@@ -16,6 +16,7 @@ import {
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconCheck, IconCopy } from "@tabler/icons-react";
+import { ChangeWindow } from "./ChangeWindow";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap, unwrapEmpty } from "../../api/client";
@@ -97,6 +98,7 @@ export function GitAutoUpdate({
     save.mutate({
       autoUpdate: mode,
       pollInterval: git.pollInterval as AutoRequest["pollInterval"],
+      ...(git.window ? { window: git.window } : {}),
       ...patch,
     });
   const checked = git.checkedAt ? formatTime(git.checkedAt, prefs.dateFormat) : null;
@@ -141,6 +143,19 @@ export function GitAutoUpdate({
           Redeploys in every namespace where the stack has containers; a stack that is down is only
           pulled.
         </Text>
+      )}
+      {mode === "deploy" && (
+        <ChangeWindow
+          value={git.window}
+          saving={save.isPending}
+          onSave={(window) =>
+            save.mutate({
+              autoUpdate: mode,
+              pollInterval: git.pollInterval as AutoRequest["pollInterval"],
+              ...(window ? { window } : {}),
+            })
+          }
+        />
       )}
       <Group gap="xs">
         <Text size="sm">Webhook:</Text>

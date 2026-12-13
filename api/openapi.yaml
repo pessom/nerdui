@@ -7430,8 +7430,21 @@ components:
         autoUpdate: { type: string, enum: ["off", notify, deploy], description: What happens on a new commit found by polling or the webhook }
         pollInterval: { type: integer, format: int64, description: Seconds between checks of the remote; 0 without polling }
         webhook: { type: boolean, description: The stack has a webhook }
+        window: { $ref: "#/components/schemas/GitWindow" }
         checkedAt: { type: string, format: date-time, description: Last check of the remote }
         remoteCommit: { type: string, description: Newest remote commit when it is not checked out }
+    GitWindow:
+      type: object
+      description: |
+        Change window (#92, ADR-0074): automatic deploys only on these weekdays from start to
+        end, in the server's time zone; an end before the start runs past midnight, equal times
+        allow the whole day. Commits found outside wait and are deployed when it opens; manual
+        deploys are not limited. Absent in a request: no window.
+      required: [days, start, end]
+      properties:
+        days: { type: array, items: { type: integer, minimum: 0, maximum: 6 }, description: "0 Sunday … 6 Saturday" }
+        start: { type: string, examples: ["22:00"] }
+        end: { type: string, examples: ["06:00"] }
     GitAutoRequest:
       type: object
       required: [autoUpdate, pollInterval]
@@ -7439,6 +7452,7 @@ components:
       properties:
         autoUpdate: { type: string, enum: ["off", notify, deploy] }
         pollInterval: { type: integer, format: int64, enum: [0, 60, 300, 900, 3600, 21600, 86400] }
+        window: { $ref: "#/components/schemas/GitWindow" }
     GitWebhookResult:
       type: object
       required: [status]

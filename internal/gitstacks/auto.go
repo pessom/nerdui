@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/containerd/errdefs"
@@ -204,6 +205,10 @@ type Auto struct {
 	Base context.Context //nolint:containedctx // background work outlives the webhook request
 	// Tick is how often polling looks for due stacks; default 30 seconds.
 	Tick time.Duration
+
+	mu sync.Mutex
+	// waited is when a stack's commit waiting for its change window was last tried.
+	waited map[string]time.Time
 }
 
 func (a *Auto) log() *slog.Logger {
@@ -240,6 +245,15 @@ func (a *Auto) Poll(ctx context.Context) {
 	}
 	now := a.Service.now()
 	for _, r := range rows {
+		// A commit that waited for the change window is deployed once the window opens
+		// (#92), retried at most every few minutes while it stays pending.
+		if r.AutoUpdate == AutoDeploy && r.WindowDays != 0 && r.RemoteHash != "" && r.RemoteHash != r.CommitHash &&
+			InWindow(r, now) && a.retryDue(r.Name, now) {
+			if _, err := a.Deploy(ctx, r.Name); err != nil {
+				a.log().Warn("git stack update not started", "stack", r.Name, "error", err)
+			}
+			continue
+		}
 		if r.AutoUpdate == AutoOff || r.PollInterval <= 0 {
 			continue
 		}
@@ -285,6 +299,22 @@ func (a *Auto) Check(ctx context.Context, name string) {
 			})
 		}
 	case AutoDeploy:
+		if !InWindow(after, a.Service.now()) {
+			if before.RemoteHash != after.RemoteHash {
+				w := WindowOf(after)
+				a.log().Info("git stack update waits for its change window", "stack", name, "commit", Short(after.RemoteHash), "window", waitingDays(w))
+				if a.Notify != nil {
+					a.Notify(notify.Event{
+						Kind: notify.KindGitUpdate, Severity: notify.SeverityInfo,
+						Title:   "Stack " + name + " update waits for its change window",
+						Message: fmt.Sprintf("%s has %s; it is deployed in the change window (%s).", after.Url, Short(after.RemoteHash), waitingDays(w)),
+						Object:  commitObject(name, after.RemoteHash) + "/window",
+					})
+				}
+			}
+			return
+		}
+		a.retryDue(name, a.Service.now())
 		if _, err := a.Deploy(ctx, name); err != nil {
 			a.log().Warn("git stack update not started", "stack", name, "error", err)
 		}
@@ -370,4 +400,21 @@ func (a *Auto) Deploy(ctx context.Context, name string) (jobs.Job, error) {
 		}
 		return err
 	})
+}
+
+// windowRetry is how often a pending commit is tried again inside its window.
+const windowRetry = 5 * time.Minute
+
+// retryDue records an attempt and reports whether the previous one is old enough.
+func (a *Auto) retryDue(name string, now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.waited == nil {
+		a.waited = map[string]time.Time{}
+	}
+	if last, ok := a.waited[name]; ok && now.Sub(last) < windowRetry {
+		return false
+	}
+	a.waited[name] = now
+	return true
 }

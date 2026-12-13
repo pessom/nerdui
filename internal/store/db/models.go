@@ -171,6 +171,9 @@ type GitStack struct {
 	WebhookHash   string
 	CheckedAt     int64
 	RemoteHash    string
+	WindowDays    int64
+	WindowStart   int64
+	WindowEnd     int64
 }
 
 type ImageScan struct {

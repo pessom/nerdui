@@ -316,6 +316,34 @@ describe("Git stack automatic updates", () => {
       }),
     );
 
+    // A change window (#92): turned on with the default, edited, and kept by other changes.
+    fireEvent.click(within(auto).getByLabelText(/Deploy only in a change window/));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.path === `${base}/web/git/auto`).at(-1)?.body).toEqual({
+        autoUpdate: "deploy",
+        pollInterval: 900,
+        window: { days: [1, 2, 3, 4, 5], start: "22:00", end: "06:00" },
+      }),
+    );
+    fireEvent.click(await within(auto).findByText("Sat"));
+    fireEvent.change(within(auto).getByLabelText("To"), { target: { value: "05:30" } });
+    fireEvent.click(within(auto).getByRole("button", { name: "Save window" }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.path === `${base}/web/git/auto`).at(-1)?.body).toEqual({
+        autoUpdate: "deploy",
+        pollInterval: 900,
+        window: { days: [1, 2, 3, 4, 5, 6], start: "22:00", end: "05:30" },
+      }),
+    );
+    fireEvent.click(within(auto).getByLabelText("Check the repository", { selector: "input" }));
+    fireEvent.click(await findOption("Every hour"));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.path === `${base}/web/git/auto`).at(-1)?.body).toMatchObject({
+        pollInterval: 3600,
+        window: { days: [1, 2, 3, 4, 5, 6], start: "22:00", end: "05:30" },
+      }),
+    );
+
     fireEvent.click(within(auto).getByRole("button", { name: "Create webhook" }));
     expect(await within(auto).findByLabelText("Webhook URL")).toHaveTextContent(
       `${window.location.origin}/api/v1/hooks/git/tok123`,

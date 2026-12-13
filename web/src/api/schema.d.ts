@@ -6317,6 +6317,7 @@ export interface components {
             pollInterval: number;
             /** @description The stack has a webhook */
             webhook: boolean;
+            window?: components["schemas"]["GitWindow"];
             /**
              * Format: date-time
              * @description Last check of the remote
@@ -6324,6 +6325,20 @@ export interface components {
             checkedAt?: string;
             /** @description Newest remote commit when it is not checked out */
             remoteCommit?: string;
+        };
+        /**
+         * @description Change window (#92, ADR-0074): automatic deploys only on these weekdays from start to
+         *     end, in the server's time zone; an end before the start runs past midnight, equal times
+         *     allow the whole day. Commits found outside wait and are deployed when it opens; manual
+         *     deploys are not limited. Absent in a request: no window.
+         */
+        GitWindow: {
+            /** @description 0 Sunday … 6 Saturday */
+            days: number[];
+            /** @example 22:00 */
+            start: string;
+            /** @example 06:00 */
+            end: string;
         };
         GitAutoRequest: {
             /** @enum {string} */
@@ -6333,6 +6348,7 @@ export interface components {
              * @enum {integer}
              */
             pollInterval: 0 | 60 | 300 | 900 | 3600 | 21600 | 86400;
+            window?: components["schemas"]["GitWindow"];
         };
         GitWebhookResult: {
             /** @enum {string} */
