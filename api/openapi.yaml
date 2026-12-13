@@ -6075,7 +6075,7 @@ components:
     ScheduleOptions:
       type: object
       additionalProperties: false
-      description: "prune: what to remove; backup: directory on the host (default <data-dir>/backups) and how many archives to keep (default 7); volume.backup: the backup target, how many archives to keep (default 7) and whether containers using the volume are stopped meanwhile"
+      description: "prune: what to remove; backup: a directory on the host (default <data-dir>/backups) or a backup target (targetId, archives in nerdui-backups/ of it, #109) and how many archives to keep (default 7); volume.backup: the backup target, how many archives to keep (default 7) and whether containers using the volume are stopped meanwhile"
       properties:
         containers: { type: boolean }
         images: { type: boolean }

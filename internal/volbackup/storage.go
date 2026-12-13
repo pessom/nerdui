@@ -32,8 +32,9 @@ type Archive struct {
 // storage keeps archives under keys with slashes.
 type storage interface {
 	put(ctx context.Context, key string, r io.Reader) error
-	// list returns the archives directly under dir (a key prefix ending in /).
-	list(ctx context.Context, dir string) ([]Archive, error)
+	// list returns the archives directly under dir (a key prefix ending in /) whose names end
+	// in ext.
+	list(ctx context.Context, dir, ext string) ([]Archive, error)
 	get(ctx context.Context, key string) (io.ReadCloser, error)
 	remove(ctx context.Context, key string) error
 }
@@ -73,7 +74,7 @@ func (l localStorage) put(_ context.Context, key string, r io.Reader) error {
 	return root.Rename(tmp, key)
 }
 
-func (l localStorage) list(_ context.Context, dir string) ([]Archive, error) {
+func (l localStorage) list(_ context.Context, dir, ext string) ([]Archive, error) {
 	root, err := l.root()
 	if err != nil {
 		return nil, err
@@ -88,7 +89,7 @@ func (l localStorage) list(_ context.Context, dir string) ([]Archive, error) {
 	}
 	var out []Archive
 	for _, e := range entries {
-		if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), suffix) {
+		if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ext) {
 			continue
 		}
 		fi, err := e.Info()
@@ -172,14 +173,14 @@ func (s *s3Storage) put(ctx context.Context, key string, r io.Reader) error {
 	return s3Err(err)
 }
 
-func (s *s3Storage) list(ctx context.Context, dir string) ([]Archive, error) {
+func (s *s3Storage) list(ctx context.Context, dir, ext string) ([]Archive, error) {
 	var out []Archive
 	for o := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Prefix: s.prefix + dir}) {
 		if o.Err != nil {
 			return nil, s3Err(o.Err)
 		}
 		key := strings.TrimPrefix(o.Key, s.prefix)
-		if strings.HasSuffix(key, "/") || !strings.HasSuffix(key, suffix) || path.Dir(key)+"/" != dir {
+		if strings.HasSuffix(key, "/") || !strings.HasSuffix(key, ext) || path.Dir(key)+"/" != dir {
 			continue
 		}
 		out = append(out, Archive{Key: key, Size: o.Size, Time: o.LastModified.UTC()})

@@ -21,6 +21,7 @@ import (
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/store"
+	"github.com/pessom/nerdui/internal/volbackup"
 	"github.com/pessom/nerdui/internal/webhooks"
 )
 
@@ -427,5 +428,45 @@ func TestTail(t *testing.T) {
 	}
 	if got := tail("aéb", 2); got != "b" {
 		t.Errorf("cut inside a character = %q", got)
+	}
+}
+
+// TestScheduledBackupsToTarget writes backups of nerdui to a backup target and keeps the newest
+// (#109); a target in use by such a schedule cannot be deleted.
+func TestScheduledBackupsToTarget(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.s.Volumes = &volbackup.Service{Store: h.st.Write(), InUse: h.s.TargetUsers, Now: func() time.Time { return h.now }}
+	dir := t.TempDir()
+	target, err := h.s.Volumes.Create(ctx, volbackup.TargetInput{Name: "nas", Kind: volbackup.KindLocal, Directory: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.Create(ctx, Input{Name: "x", Kind: KindBackup, Cron: "@daily", Password: "correct horse battery", Options: Options{TargetID: 999}}, ""); err == nil {
+		t.Fatal("an unknown target was accepted")
+	}
+	if _, err := h.s.Create(ctx, Input{Name: "x", Kind: KindBackup, Cron: "@daily", Password: "correct horse battery", Options: Options{TargetID: -1}}, ""); !errdefs.IsInvalidArgument(err) {
+		t.Fatalf("no target chosen: %v", err)
+	}
+	s, err := h.s.Create(ctx, Input{Name: "b", Kind: KindBackup, Cron: "@daily", Password: "correct horse battery",
+		Options: Options{TargetID: target.ID, Keep: 2, Directory: "/ignored"}}, "")
+	if err != nil || s.Options.Directory != "" || s.Options.TargetID != target.ID {
+		t.Fatalf("create = %+v, %v", s, err)
+	}
+	for range 3 {
+		if _, err := h.s.RunNow(ctx, s.ID, ""); err != nil {
+			t.Fatal(err)
+		}
+		if run := h.waitRun(t, s.ID); run.Status != StatusSucceeded {
+			t.Fatalf("run %+v", run)
+		}
+		h.now = h.now.Add(time.Hour)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "nerdui-backups", BackupPattern))
+	if len(files) != 2 || filepath.Base(files[1]) != backup.FileName(h.now.Add(-time.Hour)) {
+		t.Fatalf("files %v", files)
+	}
+	if err := h.s.Volumes.Delete(ctx, target.ID); err == nil || !strings.Contains(err.Error(), "b") {
+		t.Fatalf("delete a target in use = %v", err)
 	}
 }

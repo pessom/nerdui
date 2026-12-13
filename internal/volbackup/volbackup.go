@@ -305,7 +305,7 @@ func (s *Service) Test(ctx context.Context, id int64) error {
 	if err := st.put(ctx, key, strings.NewReader("nerdui")); err != nil {
 		return fmt.Errorf("write: %w", err)
 	}
-	if _, err := st.list(ctx, ".nerdui-test/"); err != nil {
+	if _, err := st.list(ctx, ".nerdui-test/", suffix); err != nil {
 		return fmt.Errorf("list: %w", err)
 	}
 	if err := st.remove(ctx, key); err != nil {
@@ -336,7 +336,7 @@ func (s *Service) List(ctx context.Context, target int64, namespace, volume stri
 	if err != nil {
 		return nil, err
 	}
-	list, err := st.list(ctx, dir(namespace, volume))
+	list, err := st.list(ctx, dir(namespace, volume), suffix)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +391,7 @@ func (s *Service) Backup(ctx context.Context, rt runtime.Runtime, target int64, 
 	if err != nil {
 		return "", err
 	}
-	list, err := st.list(ctx, dir(namespace, volume))
+	list, err := st.list(ctx, dir(namespace, volume), suffix)
 	if err != nil {
 		return key, fmt.Errorf("list old backups: %w", err)
 	}
@@ -517,4 +517,34 @@ func (s *Service) stopped(ctx context.Context, rt runtime.Runtime, namespace str
 		stoppedOnes = append(stoppedOnes, c)
 	}
 	return fn()
+}
+
+// Upload writes a file to a target under dir/name and keeps the newest keep files of dir
+// whose names end in ext, e.g. backups of nerdui itself (#109). It returns the file's key.
+func (s *Service) Upload(ctx context.Context, target int64, dir, name, ext string, r io.Reader, keep int, out io.Writer) (string, error) {
+	if !nameRe.MatchString(strings.TrimSuffix(dir, "/")) || !strings.HasSuffix(dir, "/") || !nameRe.MatchString(name) || !strings.HasSuffix(name, ext) {
+		return "", bad("invalid file name %s%s", dir, name)
+	}
+	st, err := s.storage(ctx, target)
+	if err != nil {
+		return "", err
+	}
+	key := dir + name
+	_, _ = fmt.Fprintf(out, "Writing %s\r\n", key)
+	if err := st.put(ctx, key, r); err != nil {
+		return "", err
+	}
+	list, err := st.list(ctx, dir, ext)
+	if err != nil {
+		return key, fmt.Errorf("list old files: %w", err)
+	}
+	sortOldestFirst(list)
+	for len(list) > max(keep, 1) {
+		if err := st.remove(ctx, list[0].Key); err != nil {
+			return key, fmt.Errorf("remove an old file: %w", err)
+		}
+		_, _ = fmt.Fprintf(out, "Removed the old file %s\r\n", list[0].Key)
+		list = list[1:]
+	}
+	return key, nil
 }

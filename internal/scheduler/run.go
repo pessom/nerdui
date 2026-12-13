@@ -204,6 +204,20 @@ func (s *Service) startJob(ctx context.Context, r db.Schedule, user string, wrap
 		spec.Kind, spec.Title = "backup", "Backup ("+label+")"
 		spec.Resource = "backup/" + dir
 		spec.Action = string(authz.SettingsWrite)
+		if target := v.Options.TargetID; target > 0 {
+			if s.Volumes == nil {
+				return jobs.Job{}, fmt.Errorf("%w: backup targets are not available", errdefs.ErrNotImplemented)
+			}
+			vb := s.Volumes
+			spec.Resource = fmt.Sprintf("backup/target/%d", target)
+			return s.Jobs.Start(spec, wrap(func(ctx context.Context, out *jobs.Output) error {
+				key, err := UploadBackup(ctx, src, password, vb, target, keep, s.now(), out)
+				if key != "" {
+					out.SetResult("key", key)
+				}
+				return err
+			}))
+		}
 		return s.Jobs.Start(spec, wrap(func(ctx context.Context, out *jobs.Output) error {
 			file, err := WriteBackup(ctx, src, password, dir, keep, s.now())
 			if err != nil {
@@ -423,4 +437,20 @@ func tail(s string, n int) string {
 		}
 	}
 	return s
+}
+
+// BackupDir is where backups of nerdui are kept in a backup target (#109).
+const BackupDir = "nerdui-backups/"
+
+// UploadBackup streams an encrypted backup of nerdui to a backup target and keeps the newest
+// keep archives there (#109). It returns the archive's key.
+func UploadBackup(ctx context.Context, src backup.Source, password string, vb *volbackup.Service, target int64, keep int, now time.Time, out io.Writer) (string, error) {
+	pr, pw := io.Pipe()
+	go func() { pw.CloseWithError(backup.Write(ctx, src, password, pw)) }()
+	key, err := vb.Upload(ctx, target, BackupDir, backup.FileName(now), ".tar.gz.age", pr, keep, out)
+	_ = pr.CloseWithError(err)
+	if err == nil {
+		_, _ = fmt.Fprintf(out, "Backup written to %s\r\n", key)
+	}
+	return key, err
 }
