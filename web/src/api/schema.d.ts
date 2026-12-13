@@ -4836,7 +4836,7 @@ export interface components {
          * @enum {string}
          */
         ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop" | "images.scan" | "host.script";
-        /** @description prune: what to remove; backup: directory on the host (default <data-dir>/backups) and how many archives to keep (default 7); volume.backup: the backup target, how many archives to keep (default 7) and whether containers using the volume are stopped meanwhile */
+        /** @description prune: what to remove; backup: a directory on the host (default <data-dir>/backups) or a backup target (targetId, archives in nerdui-backups/ of it, #109) and how many archives to keep (default 7); volume.backup: the backup target, how many archives to keep (default 7) and whether containers using the volume are stopped meanwhile */
         ScheduleOptions: {
             containers?: boolean;
             images?: boolean;

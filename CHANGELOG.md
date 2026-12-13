@@ -7,6 +7,13 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Added
+
+- Scheduled backups of nerdui to a backup target (#109): a *Backup of nerdui* schedule can store
+  its encrypted archives in a backup target (S3-compatible storage or a host directory, as for
+  volume backups), in `nerdui-backups/`, keeping the newest ones. A target used by such a
+  schedule cannot be deleted.
+
 ## [0.4.0-rc.1] - 2026-12-13
 
 First release candidate of 0.4, for fleets of hosts: no more features are planned for 0.4.0.

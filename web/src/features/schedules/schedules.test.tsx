@@ -228,4 +228,40 @@ describe("schedules page", () => {
       }),
     );
   });
+  it("schedules backups of nerdui to a backup target (#109)", async () => {
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/schedules": () => json(200, { schedules: [] }),
+      "GET /api/v1/environments": () =>
+        json(200, { environments: [{ id: "local", name: "Local", kind: "local" }] }),
+      "GET /api/v1/environments/local/stacks": () =>
+        json(200, { namespace: "default", stacks: [] }),
+      "GET /api/v1/backup-targets": () =>
+        json(200, {
+          targets: [{ id: 4, name: "S3 offsite", kind: "s3", createdAt: "", updatedAt: "" }],
+        }),
+      "POST /api/v1/schedules": (c) => json(201, { ...prune, ...(c.body as object), id: 5 }),
+      "GET /api/v1/jobs": () => json(200, { jobs: [] }),
+    });
+    renderApp("/schedules");
+    fireEvent.click(await screen.findByRole("button", { name: "New schedule" }));
+    const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+    fireEvent.change(within(dialog).getByLabelText(/^Name\W*$/), { target: { value: "Offsite" } });
+    fireEvent.click(within(dialog).getByLabelText("Task", { selector: "input" }));
+    fireEvent.click(await findOption("Backup of nerdui"));
+    fireEvent.click(await within(dialog).findByText("A backup target (S3…)"));
+    fireEvent.click(await within(dialog).findByLabelText(/^Backup target/, { selector: "input" }));
+    fireEvent.click(await findOption("S3 offsite"));
+    fireEvent.change(within(dialog).getByLabelText(/^Backup password/), {
+      target: { value: "correct horse battery" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+        kind: "backup",
+        options: { targetId: 4 },
+        password: "correct horse battery",
+      }),
+    );
+  });
 });

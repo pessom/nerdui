@@ -100,7 +100,9 @@ export function describeTask(s: Schedule): string {
       return `${what.join(", ")} in ${where}`;
     }
     case "backup":
-      return `to ${s.options.directory ?? ""}, keep ${s.options.keep ?? 0}`;
+      return s.options.targetId
+        ? `to backup target ${s.options.targetId}, keep ${s.options.keep ?? 0}`
+        : `to ${s.options.directory ?? ""}, keep ${s.options.keep ?? 0}`;
     case "image-updates.check":
       return s.environment ?? "";
     case "images.scan":

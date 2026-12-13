@@ -369,19 +369,33 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 		in.Options = Options{TargetID: o.TargetID, Keep: o.Keep, StopContainers: o.StopContainers}
 	case KindBackup:
 		in.Target = ""
-		if o.Directory == "" {
-			o.Directory = filepath.Join(s.Backup.DataDir, "backups")
-		}
-		if !filepath.IsAbs(o.Directory) {
-			return "", bad("the backup directory must be an absolute path")
-		}
 		if o.Keep == 0 {
 			o.Keep = DefaultBackupKeep
 		}
 		if o.Keep < 1 || o.Keep > 1000 {
 			return "", bad("keep must be 1 to 1000")
 		}
-		in.Options = Options{Directory: filepath.Clean(o.Directory), Keep: o.Keep}
+		if o.TargetID < 0 {
+			return "", bad("choose a backup target")
+		}
+		if o.TargetID > 0 {
+			// A backup target of the server (#109): a host directory or S3-compatible storage.
+			if s.Volumes == nil {
+				return "", bad("backup targets are not available")
+			}
+			if _, err := s.Volumes.Target(context.Background(), o.TargetID); err != nil {
+				return "", err
+			}
+			in.Options = Options{TargetID: o.TargetID, Keep: o.Keep}
+		} else {
+			if o.Directory == "" {
+				o.Directory = filepath.Join(s.Backup.DataDir, "backups")
+			}
+			if !filepath.IsAbs(o.Directory) {
+				return "", bad("the backup directory must be an absolute path")
+			}
+			in.Options = Options{Directory: filepath.Clean(o.Directory), Keep: o.Keep}
+		}
 		secret = stored
 		if in.Password != "" {
 			if err := backup.ValidatePassword(in.Password); err != nil {
@@ -514,7 +528,7 @@ func (s *Service) TargetUsers(ctx context.Context, target int64) ([]string, erro
 	}
 	var names []string
 	for _, r := range rows {
-		if r.Kind == KindVolumeBackup && s.view(r).Options.TargetID == target {
+		if (r.Kind == KindVolumeBackup || r.Kind == KindBackup) && s.view(r).Options.TargetID == target {
 			names = append(names, r.Name)
 		}
 	}

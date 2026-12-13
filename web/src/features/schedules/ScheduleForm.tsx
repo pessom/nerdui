@@ -9,6 +9,7 @@ import {
   Modal,
   NumberInput,
   PasswordInput,
+  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
@@ -92,6 +93,11 @@ export function ScheduleForm({
   const targets = useQuery({
     ...backupTargetsQuery(form.environment || "local"),
     enabled: opened && form.kind === "volume.backup",
+  });
+  // Backups of nerdui go to the server's own targets (#109).
+  const serverTargets = useQuery({
+    ...backupTargetsQuery(""),
+    enabled: opened && form.kind === "backup",
   });
   const set = (patch: Partial<ScheduleInput>) => setForm((f) => ({ ...f, ...patch }));
   const setOption = (patch: Partial<NonNullable<ScheduleInput["options"]>>) =>
@@ -275,13 +281,55 @@ export function ScheduleForm({
           )}
           {kind === "backup" && (
             <>
-              <SimpleGrid cols={2}>
-                <TextInput
-                  label="Directory on the host"
-                  placeholder="<data-dir>/backups"
-                  value={o.directory ?? ""}
-                  onChange={(e) => setOption({ directory: e.currentTarget.value })}
+              <Stack gap={4}>
+                <Text size="sm" fw={500}>
+                  Store in
+                </Text>
+                <SegmentedControl
+                  aria-label="Store in"
+                  value={o.targetId ? "target" : "directory"}
+                  onChange={(v) =>
+                    setOption(
+                      v === "target"
+                        ? {
+                            targetId: serverTargets.data?.targets[0]?.id ?? -1,
+                            directory: undefined,
+                          }
+                        : { targetId: undefined },
+                    )
+                  }
+                  data={[
+                    { value: "directory", label: "A directory on the host" },
+                    { value: "target", label: "A backup target (S3…)" },
+                  ]}
                 />
+              </Stack>
+              <SimpleGrid cols={2}>
+                {o.targetId ? (
+                  <Select
+                    label="Backup target"
+                    description="Archives go to nerdui-backups/ in it"
+                    required
+                    placeholder={
+                      serverTargets.data?.targets.length === 0
+                        ? "Add one under Settings"
+                        : undefined
+                    }
+                    data={(serverTargets.data?.targets ?? []).map((t) => ({
+                      value: String(t.id),
+                      label: t.name,
+                    }))}
+                    value={o.targetId > 0 ? String(o.targetId) : null}
+                    onChange={(v) => setOption({ targetId: v ? Number(v) : -1 })}
+                  />
+                ) : (
+                  <TextInput
+                    label="Directory on the host"
+                    placeholder="<data-dir>/backups"
+                    value={o.directory ?? ""}
+                    onChange={(e) => setOption({ directory: e.currentTarget.value })}
+                  />
+                )}
                 <NumberInput
                   label="Keep"
                   description="Newest archives kept"

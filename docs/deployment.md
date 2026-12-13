@@ -208,8 +208,11 @@ password (at least 12 characters). Containers, images and volumes are not includ
 ([ADR-0047](adr/0047-application-backup.md)).
 
 Under Schedules, a *Backup of nerdui* schedule writes such archives to a directory on the host
-(default `<data-dir>/backups`) and keeps the newest ones (7 by default). The systemd unit gives
-nerdui a private `/tmp`: choose a directory elsewhere, and copy the archives off the host.
+(default `<data-dir>/backups`) or to a backup target — S3-compatible storage or a host
+directory set up under Settings, as for volume backups — in its `nerdui-backups/` folder (#109),
+and keeps the newest ones (7 by default). The systemd unit gives nerdui a private `/tmp`:
+choose a directory elsewhere. Keep archives off the host: a backup target in S3 does that by
+itself; to restore, download the archive from it first.
 
 To restore, on the same or a new host with nerdui installed:
 
