@@ -211,6 +211,23 @@ func New(cfg Config) http.Handler {
 		}
 		return r
 	}
+	// Backups of the configuration of stacks to Git (#41): the server collects them from every
+	// reachable environment through its API.
+	if cfg.Schedules != nil && cfg.GitStacks != nil {
+		git := cfg.GitStacks
+		cfg.Schedules.PublishStacks = func(ctx context.Context, o scheduler.Options, now time.Time, out io.Writer) error {
+			var cred *int64
+			if o.CredentialID > 0 {
+				cred = &o.CredentialID
+			}
+			opts, err := git.RepoOptions(ctx, o.RepoURL, cred)
+			if err != nil {
+				return err
+			}
+			_, _, err = handler.PublishStacks(ctx, api.StackRepo{Options: opts, Branch: o.RepoBranch, Path: o.RepoPath}, now, out)
+			return err
+		}
+	}
 	// The server's own calls of its API (group deploys, #104) are authorized already.
 	local := chi.NewRouter()
 	local.Route("/api/v1", func(r chi.Router) {

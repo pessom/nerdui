@@ -147,6 +147,12 @@ func (s *Service) Clone(ctx context.Context, dir, url, ref string, credentialID 
 
 // options builds the clone options with the credential of id; SSH needs a key credential, since
 // host keys are checked against the stored ones.
+// RepoOptions returns the options to reach a repository with a stored credential, e.g. to
+// publish the configuration of stacks (#41).
+func (s *Service) RepoOptions(ctx context.Context, url string, credentialID *int64) (gitrepo.Options, error) {
+	return s.options(ctx, url, "", credentialID)
+}
+
 func (s *Service) options(ctx context.Context, url, ref string, credentialID *int64) (gitrepo.Options, error) {
 	o := gitrepo.Options{URL: url, Ref: ref, KnownHosts: KnownHosts{Store: s.Store, Now: s.now}, AllowFile: s.AllowFile}
 	if credentialID != nil {

@@ -2166,6 +2166,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/environments/{env}/stacks-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Configuration of the host's stacks without secrets
+         * @description Requires `stacks:read` (#41, ADR-0075). For each stack: its mode, the compose file of
+         *     managed and adopted stacks, the source of Git stacks, the values of non-secret variables,
+         *     only the names of secret variables and of the keys set in `.env`.
+         */
+        get: operations["exportStacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/info": {
         parameters: {
             query?: never;
@@ -4832,10 +4857,10 @@ export interface components {
             stopContainers?: boolean;
         };
         /**
-         * @description stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071)
+         * @description stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071); stacks.git-backup commits the configuration of the stacks of every reachable environment, without secret values, to a Git repository (server only, #41, ADR-0075)
          * @enum {string}
          */
-        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop" | "images.scan" | "host.script";
+        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop" | "images.scan" | "host.script" | "stacks.git-backup";
         /** @description prune: what to remove; backup: a directory on the host (default <data-dir>/backups) or a backup target (targetId, archives in nerdui-backups/ of it, #109) and how many archives to keep (default 7); volume.backup: the backup target, how many archives to keep (default 7) and whether containers using the volume are stopped meanwhile */
         ScheduleOptions: {
             containers?: boolean;
@@ -4850,6 +4875,17 @@ export interface components {
             stopContainers?: boolean;
             /** @description host.script: seconds it may run (0: 3600) */
             timeout?: number;
+            /** @description stacks.git-backup: https://, http://, ssh:// or git@host:path */
+            repoUrl?: string;
+            /** @description stacks.git-backup: branch (empty: main), created when missing */
+            repoBranch?: string;
+            /**
+             * Format: int64
+             * @description stacks.git-backup: a stored Git credential (0: none)
+             */
+            credentialId?: number;
+            /** @description stacks.git-backup: directory in the repository (empty: its root) */
+            repoPath?: string;
         };
         ScheduleInput: {
             name: string;
@@ -10414,6 +10450,50 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    exportStacks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stacks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        stacks: {
+                            name: string;
+                            mode: string;
+                            composeFile?: string;
+                            compose?: string;
+                            git?: {
+                                url?: string;
+                                ref?: string;
+                                composePath?: string;
+                                autoUpdate?: string;
+                            };
+                            variables?: {
+                                [key: string]: string;
+                            };
+                            secrets?: string[];
+                            envKeys?: string[];
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getEnvironmentInfo: {

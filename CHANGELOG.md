@@ -16,10 +16,14 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 - Change windows of Git stacks (#92, ADR-0074): automatic deploys of a Git stack can be limited to
   weekdays and hours (*Deploy only in a change window*); commits found outside wait and are
   deployed when the window opens. Manual deploys are not limited.
+- Backups of the configuration of stacks to Git (#41, ADR-0075): a *Back up stacks to Git*
+  schedule commits the compose files and settings of the stacks of every reachable environment,
+  without secret values, to a repository; nothing is committed when nothing changed.
 
 ### Upgrade notes
 
-- Database migration 30 (change windows of Git stacks) is applied on start, with a backup.
+- Database migrations 30 (change windows of Git stacks) and 31 (backups of stacks to Git) are
+  applied on start, with a backup.
 
 ## [0.4.0-rc.1] - 2026-12-13
 

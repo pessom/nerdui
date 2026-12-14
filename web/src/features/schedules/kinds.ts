@@ -24,6 +24,7 @@ export const kindLabels: Record<ScheduleKind, string> = {
   "volume.backup": "Backup of a volume",
   "images.scan": "Scan images for vulnerabilities",
   "host.script": "Script on the host",
+  "stacks.git-backup": "Back up stacks to Git",
 };
 
 /** Kinds that run on a stack or container named in target. */
@@ -40,7 +41,7 @@ export const targetKinds: ScheduleKind[] = [
 
 /** Kinds that run in an environment. */
 export function needsEnvironment(kind: ScheduleKind): boolean {
-  return kind !== "backup";
+  return kind !== "backup" && kind !== "stacks.git-backup";
 }
 
 /**
@@ -107,6 +108,8 @@ export function describeTask(s: Schedule): string {
       return s.environment ?? "";
     case "images.scan":
       return `all images in ${where}`;
+    case "stacks.git-backup":
+      return `to ${s.options.repoUrl ?? ""} (${s.options.repoBranch ?? "main"}${s.options.repoPath ? `, ${s.options.repoPath}/` : ""})`;
     case "host.script": {
       const first = (s.target ?? "").trim().split("\n")[0] ?? "";
       return `${first.length > 60 ? first.slice(0, 60) + "…" : first} on ${s.environment ?? ""}`;
