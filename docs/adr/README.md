@@ -84,3 +84,4 @@ We record significant architectural decisions as ADRs
 | 0073 | [Server identity and key rotation for agents](0073-agent-identity.md) | Accepted |
 | 0074 | [Change windows of Git stacks](0074-change-windows.md) | Accepted |
 | 0075 | [Backing up the configuration of stacks to Git](0075-stacks-git-backup.md) | Accepted |
+| 0076 | [Stacks as code](0076-stacks-as-code.md) | Accepted |

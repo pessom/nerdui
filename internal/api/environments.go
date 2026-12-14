@@ -112,6 +112,9 @@ type Handler struct {
 	// where this host keeps the configs delivered to it.
 	Configs    *configs.Service
 	ConfigsDir configs.Dir
+	// gitops is the state of stacks as code (#40).
+	gitops gitopsState
+
 	// AgentKeys rotates this agent's key (agent mode, ADR-0073); nil elsewhere.
 	AgentKeys AgentKeys
 	// RunScript runs scripts on the host (nil: hostshell.RunScript; tests).
@@ -141,6 +144,7 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 	h.environmentRoutes(r, g)
 	h.environmentGroupRoutes(r, g)
 	h.configRoutes(r, g)
+	h.gitopsRoutes(r, g)
 	r.Route("/environments/{env}", func(r chi.Router) {
 		r.Use(h.resolveEnv)
 		h.environmentSelfRoutes(r, g)

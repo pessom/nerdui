@@ -2699,6 +2699,102 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/gitops:
+    get:
+      tags: [stacks]
+      operationId: getGitOps
+      summary: Stacks as code settings and the last comparison
+      description: Requires `settings:read` (#40, ADR-0076).
+      responses:
+        "200":
+          description: Settings and the last plan (absent before the first check)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings: { $ref: "#/components/schemas/GitOpsSettings" }
+                  plan: { $ref: "#/components/schemas/GitOpsPlan" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [stacks]
+      operationId: putGitOps
+      summary: Set the stacks repository
+      description: Requires `settings:write`. An empty `repoUrl` turns stacks as code off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GitOpsSettings" }
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings: { $ref: "#/components/schemas/GitOpsSettings" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/gitops/check:
+    post:
+      tags: [stacks]
+      operationId: checkGitOps
+      summary: Compare the repository with the hosts
+      description: |
+        Requires `stacks:read`. Clones the branch and compares `<path>/<environment>/stacks/` with
+        every reachable host (the layout of ADR-0075).
+      responses:
+        "200":
+          description: The plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitOpsPlan" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/gitops/apply:
+    post:
+      tags: [stacks]
+      operationId: applyGitOps
+      summary: Apply the checked commit of the repository
+      description: |
+        Requires `stacks:deploy` and `stacks:write`. Compares again and applies the changes as a
+        job: creates stacks, rewrites compose files, sets non-secret variables; with `deploy`,
+        runs compose up where changed stacks run (new ones in the default namespace); with
+        `removeExtra`, deletes stacks the repository does not have. 409 when the branch moved
+        since the given commit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [commit]
+              properties:
+                commit: { type: string }
+                deploy: { type: boolean }
+                removeExtra: { type: boolean }
+      responses:
+        "202":
+          description: Job started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/info:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -6620,6 +6716,35 @@ components:
         path: { type: string, description: The directory on the host, to mount in stacks }
         files: { type: array, items: { $ref: "#/components/schemas/ConfigFileInfo" } }
         updatedAt: { type: string, format: date-time }
+    GitOpsSettings:
+      type: object
+      required: [repoUrl, branch, path, pollInterval]
+      properties:
+        repoUrl: { type: string }
+        branch: { type: string, description: "Empty: main" }
+        credentialId: { type: integer, format: int64, description: "A stored Git credential (0: none)" }
+        path: { type: string, description: "Directory in the repository (empty: its root)" }
+        pollInterval: { type: integer, format: int64, enum: [0, 300, 900, 3600, 21600, 86400], description: "Seconds between automatic comparisons with a notification on new differences; 0 only on request" }
+    GitOpsChange:
+      type: object
+      required: [environment, stack, action, details]
+      properties:
+        environment: { type: string }
+        stack: { type: string }
+        action: { type: string, enum: [create, update, extra, conflict] }
+        details: { type: array, items: { type: string } }
+        missingSecrets: { type: array, items: { type: string }, description: Secret variables the repository names that the host lacks }
+    GitOpsPlan:
+      type: object
+      required: [commit, checkedAt, changes, unavailable, unknown, notInRepository]
+      properties:
+        commit: { $ref: "#/components/schemas/GitCommit" }
+        checkedAt: { type: string, format: date-time }
+        changes: { type: array, items: { $ref: "#/components/schemas/GitOpsChange" } }
+        unavailable: { type: array, items: { type: string } }
+        unknown: { type: array, items: { type: string } }
+        notInRepository: { type: array, items: { type: string } }
+        error: { type: string }
     Enrolment:
       type: object
       required: [token, expiresAt]

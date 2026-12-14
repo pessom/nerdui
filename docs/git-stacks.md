@@ -108,3 +108,15 @@ secret variables and of `.env` keys). Secret values are never written; restore t
 encrypted backup of nerdui. Nothing is committed when nothing changed, and environments that
 are offline keep their folders. Use a credential with write access (an access token, or an
 SSH key allowed to push). See [ADR-0075](adr/0075-stacks-git-backup.md).
+
+## Stacks as code
+
+Under **Server settings → Stacks as code**, point nerdui to a repository in the same layout
+(for example one written by a *Back up stacks to Git* schedule, then edited): each
+`<directory>/<environment>/stacks/<stack>/` holds the compose file and an optional
+`stack.yaml` (`mode`, `git` source, `variables`, names of `secrets`). *Compare now* lists what
+applying would create, update or leave out; *Apply* applies exactly the commit you reviewed,
+optionally deploying changed stacks where they run and removing stacks the repository does not
+have. Secret values never come from the repository: set them on the host. With a compare
+interval, nerdui notifies when the repository has new changes. See
+[ADR-0076](adr/0076-stacks-as-code.md).

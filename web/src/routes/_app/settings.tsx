@@ -5,9 +5,11 @@ import { Stack, Text, Title } from "@mantine/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { ReadOnlyUnless } from "../../components/ReadOnlyUnless";
 import { BackupSettingsCard } from "../../features/settings/BackupSettingsCard";
+import { GitOpsSettingsCard } from "../../features/settings/GitOpsSettingsCard";
 import { NotificationsSettingsCard } from "../../features/settings/NotificationsSettingsCard";
 import { OIDCSettingsCard } from "../../features/settings/OIDCSettingsCard";
 import { SecuritySettingsCard } from "../../features/settings/SecuritySettingsCard";
+import { allows } from "../../lib/permissions";
 
 /**
  * Settings of the nerdui server itself, for all environments (ADR-0062): notifications (#86),
@@ -18,6 +20,7 @@ export const Route = createFileRoute("/_app/settings")({
 });
 
 function ServerSettingsPage() {
+  const { session } = Route.useRouteContext();
   return (
     <Stack>
       <Title order={2}>Server settings</Title>
@@ -32,6 +35,11 @@ function ServerSettingsPage() {
         <OIDCSettingsCard />
         <BackupSettingsCard />
       </ReadOnlyUnless>
+      <GitOpsSettingsCard
+        write={allows(session, "settings:write")}
+        check={allows(session, "stacks:read")}
+        apply={allows(session, "stacks:write") && allows(session, "stacks:deploy")}
+      />
     </Stack>
   );
 }

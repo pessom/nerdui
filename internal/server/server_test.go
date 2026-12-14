@@ -25,6 +25,7 @@ import (
 	"github.com/pessom/nerdui/internal/configs"
 	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
+	"github.com/pessom/nerdui/internal/gitstacks"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/scheduler"
 	"github.com/pessom/nerdui/internal/store"
@@ -334,6 +335,7 @@ func TestRouteAuthorization(t *testing.T) {
 	cfg.VolumeBackups = &volbackup.Service{}
 	cfg.Templates = &templates.Service{}
 	cfg.Configs = &configs.Service{}
+	cfg.GitStacks, cfg.Settings = &gitstacks.Service{}, lastStoreFor(context.Background(), t)
 	h := New(cfg)
 	routes, err := authz.Inspect(h.(chi.Routes), APIPrefix)
 	if err != nil {
@@ -419,6 +421,10 @@ func TestRouteAuthorization(t *testing.T) {
 		"GET /api/v1/environments/{env}/configs":                                "stacks:read",
 		"POST /api/v1/environments/{env}/agent-key":                             "environments:write",
 		"GET /api/v1/environments/{env}/stacks-export":                          "stacks:read",
+		"GET /api/v1/gitops":                                                    "settings:read",
+		"PUT /api/v1/gitops":                                                    "settings:write",
+		"POST /api/v1/gitops/check":                                             "stacks:read",
+		"POST /api/v1/gitops/apply":                                             "stacks:deploy",
 		"PUT /api/v1/environments/{env}/configs/{name}":                         "stacks:write",
 		"DELETE /api/v1/environments/{env}/configs/{name}":                      "stacks:write",
 		"GET /api/v1/configs":                                                   "stacks:read",
