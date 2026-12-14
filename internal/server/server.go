@@ -129,7 +129,10 @@ type Config struct {
 	Agent bool
 	// AgentKeys rotates the agent's key (agent mode, ADR-0073).
 	AgentKeys api.AgentKeys
-	Logger    *slog.Logger
+	// Background, when set, runs the server's own background work until it ends: comparing the
+	// stacks repository with the hosts (#40).
+	Background context.Context //nolint:containedctx // the server's lifetime
+	Logger     *slog.Logger
 }
 
 // VersionResponse is returned by GET /api/v1/version. Keep in sync with api/openapi.yaml.
@@ -235,6 +238,9 @@ func New(cfg Config) http.Handler {
 		handler.Routes(r, authz.NewGuard(allowAll{}, auth.SubjectFromRequest, cfg.Logger))
 	})
 	handler.Local = local
+	if cfg.Background != nil {
+		go handler.RunGitOps(cfg.Background)
+	}
 	handler.HostExecAllowed = func(r *http.Request) bool { return guard.Allowed(r, authz.HostExec) }
 	r.Route("/api/v1", func(r chi.Router) {
 		cfg.Auth.Routes(r, guard)

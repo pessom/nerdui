@@ -2191,6 +2191,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/gitops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stacks as code settings and the last comparison
+         * @description Requires `settings:read` (#40, ADR-0076).
+         */
+        get: operations["getGitOps"];
+        /**
+         * Set the stacks repository
+         * @description Requires `settings:write`. An empty `repoUrl` turns stacks as code off.
+         */
+        put: operations["putGitOps"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gitops/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare the repository with the hosts
+         * @description Requires `stacks:read`. Clones the branch and compares `<path>/<environment>/stacks/` with
+         *     every reachable host (the layout of ADR-0075).
+         */
+        post: operations["checkGitOps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gitops/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply the checked commit of the repository
+         * @description Requires `stacks:deploy` and `stacks:write`. Compares again and applies the changes as a
+         *     job: creates stacks, rewrites compose files, sets non-secret variables; with `deploy`,
+         *     runs compose up where changed stacks run (new ones in the default namespace); with
+         *     `removeExtra`, deletes stacks the repository does not have. 409 when the branch moved
+         *     since the given commit.
+         */
+        post: operations["applyGitOps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/info": {
         parameters: {
             query?: never;
@@ -5410,6 +5479,43 @@ export interface components {
             files: components["schemas"]["ConfigFileInfo"][];
             /** Format: date-time */
             updatedAt: string;
+        };
+        GitOpsSettings: {
+            repoUrl: string;
+            /** @description Empty: main */
+            branch: string;
+            /**
+             * Format: int64
+             * @description A stored Git credential (0: none)
+             */
+            credentialId?: number;
+            /** @description Directory in the repository (empty: its root) */
+            path: string;
+            /**
+             * Format: int64
+             * @description Seconds between automatic comparisons with a notification on new differences; 0 only on request
+             * @enum {integer}
+             */
+            pollInterval: 0 | 300 | 900 | 3600 | 21600 | 86400;
+        };
+        GitOpsChange: {
+            environment: string;
+            stack: string;
+            /** @enum {string} */
+            action: "create" | "update" | "extra" | "conflict";
+            details: string[];
+            /** @description Secret variables the repository names that the host lacks */
+            missingSecrets?: string[];
+        };
+        GitOpsPlan: {
+            commit: components["schemas"]["GitCommit"];
+            /** Format: date-time */
+            checkedAt: string;
+            changes: components["schemas"]["GitOpsChange"][];
+            unavailable: string[];
+            unknown: string[];
+            notInRepository: string[];
+            error?: string;
         };
         Enrolment: {
             /** @description Shown once */
@@ -10494,6 +10600,118 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getGitOps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings and the last plan (absent before the first check) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        settings: components["schemas"]["GitOpsSettings"];
+                        plan?: components["schemas"]["GitOpsPlan"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    putGitOps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitOpsSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        settings: components["schemas"]["GitOpsSettings"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    checkGitOps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitOpsPlan"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    applyGitOps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    commit: string;
+                    deploy?: boolean;
+                    removeExtra?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Job started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: components["schemas"]["Job"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getEnvironmentInfo: {

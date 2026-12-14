@@ -381,6 +381,12 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			Notifications: st.Write(), Notifier: notifier, Audit: auditLog,
 			EnvStore: envStore, EnvGroups: envGroups, Configs: hostCfgs, ConfigsDir: filepath.Join(cfg.DataDir, "configs"), Agents: agents, Fingerprint: func() string { return fingerprint },
 			Agent: agentMode,
+			Background: func() context.Context {
+				if agentMode {
+					return nil
+				}
+				return ctx
+			}(),
 			AgentKeys: func() api.AgentKeys {
 				if agentMode {
 					return agent.Keys{Dir: cfg.DataDir}

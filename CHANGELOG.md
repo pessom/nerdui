@@ -19,6 +19,10 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 - Backups of the configuration of stacks to Git (#41, ADR-0075): a *Back up stacks to Git*
   schedule commits the compose files and settings of the stacks of every reachable environment,
   without secret values, to a repository; nothing is committed when nothing changed.
+- Stacks as code (#40, ADR-0076): under Server settings, a repository in the same layout describes
+  the stacks of each environment; nerdui compares it with the hosts (on request or on an
+  interval, with a notification) and applies the reviewed commit: creates and updates stacks and
+  non-secret variables, optionally deploys them and removes stacks the repository lacks.
 
 ### Upgrade notes
 
