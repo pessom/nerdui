@@ -98,3 +98,13 @@ The first key an SSH server presents is trusted and stored. If it changes later,
 an error about a changed host key. When the change is expected (the server was reinstalled or
 rotated its keys), forget the host under **Settings → Git credentials → Trusted SSH hosts**; the
 next connection trusts the new key.
+
+## Backing up stacks to Git
+
+A *Back up stacks to Git* schedule (under Schedules) commits the configuration of the stacks of
+every reachable environment to a repository of yours: `<directory>/<environment>/stacks/<stack>/`
+with the compose file and a `stack.yaml` (mode, Git source, non-secret variables, names of
+secret variables and of `.env` keys). Secret values are never written; restore them from an
+encrypted backup of nerdui. Nothing is committed when nothing changed, and environments that
+are offline keep their folders. Use a credential with write access (an access token, or an
+SSH key allowed to push). See [ADR-0075](adr/0075-stacks-git-backup.md).

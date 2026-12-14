@@ -2656,6 +2656,49 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
+  /api/v1/environments/{env}/stacks-export:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    get:
+      tags: [stacks]
+      operationId: exportStacks
+      summary: Configuration of the host's stacks without secrets
+      description: |
+        Requires `stacks:read` (#41, ADR-0075). For each stack: its mode, the compose file of
+        managed and adopted stacks, the source of Git stacks, the values of non-secret variables,
+        only the names of secret variables and of the keys set in `.env`.
+      responses:
+        "200":
+          description: Stacks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stacks]
+                properties:
+                  stacks:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, mode]
+                      properties:
+                        name: { type: string }
+                        mode: { type: string }
+                        composeFile: { type: string }
+                        compose: { type: string }
+                        git:
+                          type: object
+                          properties:
+                            url: { type: string }
+                            ref: { type: string }
+                            composePath: { type: string }
+                            autoUpdate: { type: string }
+                        variables: { type: object, additionalProperties: { type: string } }
+                        secrets: { type: array, items: { type: string } }
+                        envKeys: { type: array, items: { type: string } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/info:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -6070,8 +6113,8 @@ components:
     ScheduleKind:
       type: string
       enum: [prune, backup, stack.redeploy, stack.restart, container.redeploy, container.restart, image-updates.check, volume.backup,
-        stack.start, stack.stop, container.start, container.stop, images.scan, host.script]
-      description: "stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071)"
+        stack.start, stack.stop, container.start, container.stop, images.scan, host.script, stacks.git-backup]
+      description: "stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071); stacks.git-backup commits the configuration of the stacks of every reachable environment, without secret values, to a Git repository (server only, #41, ADR-0075)"
     ScheduleOptions:
       type: object
       additionalProperties: false
@@ -6087,6 +6130,10 @@ components:
         targetId: { type: integer, format: int64 }
         stopContainers: { type: boolean }
         timeout: { type: integer, minimum: 0, maximum: 86400, description: "host.script: seconds it may run (0: 3600)" }
+        repoUrl: { type: string, description: "stacks.git-backup: https://, http://, ssh:// or git@host:path" }
+        repoBranch: { type: string, description: "stacks.git-backup: branch (empty: main), created when missing" }
+        credentialId: { type: integer, format: int64, description: "stacks.git-backup: a stored Git credential (0: none)" }
+        repoPath: { type: string, description: "stacks.git-backup: directory in the repository (empty: its root)" }
     ScheduleInput:
       type: object
       required: [name, kind, cron, enabled]

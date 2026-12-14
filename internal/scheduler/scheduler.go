@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/pessom/nerdui/internal/backup"
 	"github.com/pessom/nerdui/internal/environment"
+	"github.com/pessom/nerdui/internal/gitrepo"
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/store/db"
 	"github.com/pessom/nerdui/internal/volbackup"
@@ -47,11 +49,14 @@ const (
 	// KindHostScript runs a shell script on the host as root (#105, ADR-0071); the script is
 	// the target. Only on hosts started with --enable-host-shell.
 	KindHostScript = "host.script"
+	// KindStacksGitBackup commits the configuration of the stacks of every reachable
+	// environment, without secrets, to a Git repository (#41, ADR-0075). Server only.
+	KindStacksGitBackup = "stacks.git-backup"
 )
 
 // Kinds lists every kind.
 var Kinds = []string{KindPrune, KindBackup, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup,
-	KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan, KindHostScript}
+	KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan, KindHostScript, KindStacksGitBackup}
 
 // Run statuses.
 const (
@@ -100,6 +105,12 @@ type Options struct {
 	StopContainers bool  `json:"stopContainers,omitempty"`
 	// Host script (#105): how long it may run, in seconds.
 	Timeout int `json:"timeout,omitempty"`
+	// Backup of stacks to Git (#41): the repository, its branch, a stored Git credential and
+	// the directory in the repository.
+	RepoURL      string `json:"repoUrl,omitempty"`
+	RepoBranch   string `json:"repoBranch,omitempty"`
+	CredentialID int64  `json:"credentialId,omitempty"`
+	RepoPath     string `json:"repoPath,omitempty"`
 }
 
 // Limits of host scripts.
@@ -214,8 +225,12 @@ type Service struct {
 	// RunScript runs them (nil: hostshell.RunScript).
 	HostScripts bool
 	RunScript   func(ctx context.Context, script string, out io.Writer) (int, error)
-	Logger      *slog.Logger
-	Location    *time.Location // of cron expressions; nil is the server's local zone
+	// PublishStacks commits the configuration of stacks to Git (#41); nil: not available.
+	PublishStacks func(ctx context.Context, o Options, now time.Time, out io.Writer) error
+	// AllowFileRepos accepts file:// repositories (tests).
+	AllowFileRepos bool
+	Logger         *slog.Logger
+	Location       *time.Location // of cron expressions; nil is the server's local zone
 	// Now, Every and Poll override the clock, the check interval and how often a followed job
 	// is looked up (tests).
 	Now   func() time.Time
@@ -306,7 +321,7 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 		if _, ok := s.Environments.Get(in.Environment); !ok {
 			return "", bad("unknown environment %q", in.Environment)
 		}
-	case KindBackup:
+	case KindBackup, KindStacksGitBackup:
 		in.Environment, in.Namespace = "", ""
 	default:
 		return "", bad("kind must be one of %s", strings.Join(Kinds, ", "))
@@ -367,6 +382,29 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 		}
 		in.Target = strings.TrimSpace(in.Target)
 		in.Options = Options{TargetID: o.TargetID, Keep: o.Keep, StopContainers: o.StopContainers}
+	case KindStacksGitBackup:
+		in.Target = ""
+		if s.PublishStacks == nil {
+			return "", bad("backups of stacks to Git are not available here")
+		}
+		o.RepoURL = strings.TrimSpace(o.RepoURL)
+		if err := gitrepo.ValidateURL(o.RepoURL, s.AllowFileRepos); err != nil {
+			return "", err
+		}
+		if o.RepoBranch == "" {
+			o.RepoBranch = "main"
+		}
+		if strings.HasPrefix(o.RepoBranch, "refs/") || gitrepo.ValidateRef(o.RepoBranch) != nil {
+			return "", bad("branch %q: a branch name", o.RepoBranch)
+		}
+		p := strings.Trim(strings.TrimSpace(o.RepoPath), "/")
+		if p != "" && (path.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") || len(p) > 200) {
+			return "", bad("the directory in the repository must be a relative path without . or .. parts")
+		}
+		if o.CredentialID < 0 {
+			return "", bad("invalid credential")
+		}
+		in.Options = Options{RepoURL: o.RepoURL, RepoBranch: o.RepoBranch, CredentialID: o.CredentialID, RepoPath: p}
 	case KindBackup:
 		in.Target = ""
 		if o.Keep == 0 {

@@ -22,7 +22,7 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, unwrap } from "../../api/client";
-import { environmentsQuery } from "../../api/queries";
+import { environmentsQuery, gitCredentialsQuery } from "../../api/queries";
 import { defaultEnvironment } from "../environments/agent";
 import { backupTargetsQuery } from "../volumes/backups";
 import {
@@ -93,6 +93,10 @@ export function ScheduleForm({
   const targets = useQuery({
     ...backupTargetsQuery(form.environment || "local"),
     enabled: opened && form.kind === "volume.backup",
+  });
+  const credentials = useQuery({
+    ...gitCredentialsQuery(""),
+    enabled: opened && form.kind === "stacks.git-backup",
   });
   // Backups of nerdui go to the server's own targets (#109).
   const serverTargets = useQuery({
@@ -181,6 +185,48 @@ export function ScheduleForm({
               value={form.target}
               onChange={(e) => set({ target: e.currentTarget.value })}
             />
+          )}
+          {kind === "stacks.git-backup" && (
+            <>
+              <Text size="sm" c="dimmed">
+                Commits the configuration of the stacks of every reachable environment — compose
+                files, Git sources, non-secret variables, names of secrets and .env keys — to
+                &lt;directory&gt;/&lt;environment&gt;/stacks/ of the repository. Secret values are
+                never written.
+              </Text>
+              <TextInput
+                label="Repository"
+                placeholder="https://git.example.com/ops/nerdui-config.git"
+                required
+                value={o.repoUrl ?? ""}
+                onChange={(e) => setOption({ repoUrl: e.currentTarget.value })}
+              />
+              <SimpleGrid cols={3}>
+                <TextInput
+                  label="Branch"
+                  placeholder="main"
+                  value={o.repoBranch ?? ""}
+                  onChange={(e) => setOption({ repoBranch: e.currentTarget.value })}
+                />
+                <TextInput
+                  label="Directory"
+                  placeholder="(root)"
+                  value={o.repoPath ?? ""}
+                  onChange={(e) => setOption({ repoPath: e.currentTarget.value })}
+                />
+                <Select
+                  label="Credential"
+                  placeholder="None"
+                  clearable
+                  data={(credentials.data?.credentials ?? []).map((c) => ({
+                    value: String(c.id),
+                    label: c.name,
+                  }))}
+                  value={o.credentialId ? String(o.credentialId) : null}
+                  onChange={(v) => setOption({ credentialId: v ? Number(v) : undefined })}
+                />
+              </SimpleGrid>
+            </>
           )}
           {kind === "host.script" && (
             <>

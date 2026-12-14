@@ -418,6 +418,7 @@ func TestRouteAuthorization(t *testing.T) {
 		"POST /api/v1/environment-groups/{id}/schedules":                        "settings:write",
 		"GET /api/v1/environments/{env}/configs":                                "stacks:read",
 		"POST /api/v1/environments/{env}/agent-key":                             "environments:write",
+		"GET /api/v1/environments/{env}/stacks-export":                          "stacks:read",
 		"PUT /api/v1/environments/{env}/configs/{name}":                         "stacks:write",
 		"DELETE /api/v1/environments/{env}/configs/{name}":                      "stacks:write",
 		"GET /api/v1/configs":                                                   "stacks:read",

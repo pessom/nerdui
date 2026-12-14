@@ -264,4 +264,44 @@ describe("schedules page", () => {
       }),
     );
   });
+  it("schedules backups of stacks to Git (#41)", async () => {
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/schedules": () => json(200, { schedules: [] }),
+      "GET /api/v1/environments": () =>
+        json(200, { environments: [{ id: "local", name: "Local", kind: "local" }] }),
+      "GET /api/v1/environments/local/stacks": () =>
+        json(200, { namespace: "default", stacks: [] }),
+      "GET /api/v1/git/credentials": () =>
+        json(200, {
+          credentials: [{ id: 3, name: "ops token", kind: "token", createdAt: "", updatedAt: "" }],
+        }),
+      "POST /api/v1/schedules": (c) => json(201, { ...prune, ...(c.body as object), id: 6 }),
+      "GET /api/v1/jobs": () => json(200, { jobs: [] }),
+    });
+    renderApp("/schedules");
+    fireEvent.click(await screen.findByRole("button", { name: "New schedule" }));
+    const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+    fireEvent.change(within(dialog).getByLabelText(/^Name\W*$/), { target: { value: "Config" } });
+    fireEvent.click(within(dialog).getByLabelText("Task", { selector: "input" }));
+    fireEvent.click(await findOption("Back up stacks to Git"));
+    fireEvent.change(await within(dialog).findByLabelText(/^Repository/), {
+      target: { value: "https://git.example/ops/config.git" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Directory/), { target: { value: "hosts" } });
+    fireEvent.click(within(dialog).getByLabelText("Credential", { selector: "input" }));
+    fireEvent.click(await findOption("ops token"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+        kind: "stacks.git-backup",
+        environment: "",
+        options: {
+          repoUrl: "https://git.example/ops/config.git",
+          repoPath: "hosts",
+          credentialId: 3,
+        },
+      }),
+    );
+  });
 });

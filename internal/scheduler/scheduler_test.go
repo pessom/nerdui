@@ -470,3 +470,42 @@ func TestScheduledBackupsToTarget(t *testing.T) {
 		t.Fatalf("delete a target in use = %v", err)
 	}
 }
+
+func TestStacksGitBackupSchedule(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	in := Input{Name: "git", Kind: KindStacksGitBackup, Environment: "local", Cron: "@daily",
+		Options: Options{RepoURL: "https://git.example/ops/config.git", RepoPath: "/hosts/"}}
+	if _, err := h.s.Create(ctx, in, ""); !errdefs.IsInvalidArgument(err) {
+		t.Fatalf("without publishing: %v", err)
+	}
+	var got Options
+	h.s.PublishStacks = func(_ context.Context, o Options, _ time.Time, out io.Writer) error {
+		got = o
+		_, _ = io.WriteString(out, "Committed abc1234 to main\n")
+		return nil
+	}
+	s, err := h.s.Create(ctx, in, "")
+	if err != nil || s.Environment != "" || s.Options.RepoBranch != "main" || s.Options.RepoPath != "hosts" {
+		t.Fatalf("create = %+v, %v", s, err)
+	}
+	for name, o := range map[string]Options{
+		"url":    {RepoURL: "ftp://x/y"},
+		"file":   {RepoURL: "file:///tmp/x"},
+		"path":   {RepoURL: "https://g/x.git", RepoPath: "../x"},
+		"branch": {RepoURL: "https://g/x.git", RepoBranch: "refs/heads/x"},
+	} {
+		bad := in
+		bad.Name, bad.Options = "bad-"+name, o
+		if _, err := h.s.Create(ctx, bad, ""); !errdefs.IsInvalidArgument(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := h.s.RunNow(ctx, s.ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	run := h.waitRun(t, s.ID)
+	if run.Status != StatusSucceeded || got.RepoURL != in.Options.RepoURL || !strings.Contains(run.Output, "Committed") {
+		t.Fatalf("run = %+v, options %+v", run, got)
+	}
+}

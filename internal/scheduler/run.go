@@ -276,6 +276,17 @@ func (s *Service) startJob(ctx context.Context, r db.Schedule, user string, wrap
 		return s.Jobs.Start(spec, wrap(func(ctx context.Context, _ *jobs.Output) error {
 			return check(ctx, env)
 		}))
+	case KindStacksGitBackup:
+		if s.PublishStacks == nil {
+			return jobs.Job{}, fmt.Errorf("%w: backups of stacks to Git are not available", errdefs.ErrNotImplemented)
+		}
+		publish, o := s.PublishStacks, v.Options
+		spec.Kind, spec.Title = "stacks.git-backup", "Back up stacks to Git ("+label+")"
+		spec.Resource = "stacks-git/" + o.RepoURL + "#" + o.RepoBranch
+		spec.Action = string(authz.SettingsWrite)
+		return s.Jobs.Start(spec, wrap(func(ctx context.Context, out *jobs.Output) error {
+			return publish(ctx, o, s.now(), out)
+		}))
 	case KindHostScript:
 		if _, ok := s.Environments.Get(r.Environment); !ok {
 			return jobs.Job{}, fmt.Errorf("%w: environment %q is gone", errdefs.ErrFailedPrecondition, r.Environment)
