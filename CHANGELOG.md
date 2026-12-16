@@ -7,6 +7,19 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.5.0-rc.1] - 2026-12-16
+
+First release candidate of 0.5, for GitOps; it includes everything of 0.4.0-rc.1, which is not
+released as 0.4.0 separately. No more features are planned for 0.5.0. Highlights:
+
+- scheduled backups of nerdui to S3-compatible storage or a host directory;
+- change windows for automatic deploys of Git stacks;
+- the configuration of stacks of every environment backed up to Git, without secret values;
+- stacks as code: a repository describes the stacks, nerdui shows the differences and applies
+  the reviewed commit.
+
+Upgrading from 0.3.x: read the upgrade notes of 0.4.0-rc.1 below too.
+
 ### Added
 
 - Scheduled backups of nerdui to a backup target (#109): a *Backup of nerdui* schedule can store
@@ -944,7 +957,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.4.0-rc.1...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.5.0-rc.1...HEAD
+[0.5.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.4.0-rc.1...v0.5.0-rc.1
 [0.4.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.3.0...v0.4.0-rc.1
 [0.3.0]: https://github.com/pessom/nerdui/compare/v0.3.0-rc.1...v0.3.0
 [0.3.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.3.0-alpha.6...v0.3.0-rc.1
