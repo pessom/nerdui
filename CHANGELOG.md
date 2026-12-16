@@ -24,6 +24,12 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   interval, with a notification) and applies the reviewed commit: creates and updates stacks and
   non-secret variables, optionally deploys them and removes stacks the repository lacks.
 
+### Changed
+
+- The nerdctl 2.4 build links nerdctl 2.4.4 (fixes `nerdctl logs --follow` with the `json-file`
+  driver dropping entries); CI and the install check test nerdctl-full 2.4.4 (BuildKit 0.35.2
+  with nine security fixes). nerdctl 2.4.x hosts keep working with any 2.4 patch release.
+
 ### Upgrade notes
 
 - Database migrations 30 (change windows of Git stacks) and 31 (backups of stacks to Git) are

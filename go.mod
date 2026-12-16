@@ -14,7 +14,7 @@ require (
 	github.com/containerd/errdefs/pkg v0.3.0
 	github.com/containerd/go-cni v1.1.15
 	github.com/containerd/log v0.2.0
-	github.com/containerd/nerdctl/v2 v2.4.3
+	github.com/containerd/nerdctl/v2 v2.4.4
 	github.com/containerd/platforms v1.0.0-rc.5
 	github.com/containerd/plugin v1.1.0
 	github.com/containerd/typeurl/v2 v2.3.0
