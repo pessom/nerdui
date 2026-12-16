@@ -15,6 +15,7 @@ import (
 	"github.com/pessom/nerdui/internal/auth"
 	"github.com/pessom/nerdui/internal/deploypolicy"
 	"github.com/pessom/nerdui/internal/imagepolicy"
+	"github.com/pessom/nerdui/internal/privileged"
 	"github.com/pessom/nerdui/internal/runtime"
 )
 
@@ -71,7 +72,7 @@ func TestDeployPolicy(t *testing.T) {
 		t.Fatalf("put edge = %d %v", code, out)
 	}
 	waitPolicy([]string{"docker.io/library/alpine"})
-	guard := edge.Guard(func() string { return "edge" })
+	guard := edge.Guard(func() string { return "edge" }, privileged.Checker{})
 	if err := guard(ctx, runtime.Deployment{Images: []string{"nginx"}}); !errors.Is(err, imagepolicy.ErrDenied) {
 		t.Fatalf("nginx on edge: %v", err)
 	}

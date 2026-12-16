@@ -6815,12 +6815,19 @@ components:
             (`ghcr.io/acme`) or a repository (`docker.io/library/nginx`), each allowing the
             repositories below it; a segment may use `*` and `?`. Docker Hub names may be short
             (`nginx`, `acme/app`). No tags or digests. Empty allows every image.
+        forbidPrivileged:
+          type: boolean
+          description: |
+            Refuse options that give power over the host (privileged mode, host network, PID
+            or IPC, dangerous capabilities, devices, bind mounts of system paths, unconfined
+            AppArmor or seccomp), even to callers with `containers:privileged` (#81, ADR-0078).
     EnvironmentDeployPolicy:
       type: object
       required: [environment, allowedImages]
       properties:
         environment: { type: string }
         allowedImages: { type: array, items: { type: string } }
+        forbidPrivileged: { type: boolean }
     DeployPolicy:
       type: object
       required: [global, environments]
@@ -6829,9 +6836,10 @@ components:
         environments: { type: array, items: { $ref: "#/components/schemas/EnvironmentDeployPolicy" } }
     DeployPolicyEffective:
       type: object
-      required: [allowedImages, overridden]
+      required: [allowedImages, forbidPrivileged, overridden]
       properties:
         allowedImages: { type: array, items: { type: string } }
+        forbidPrivileged: { type: boolean }
         overridden: { type: boolean, description: The environment has its own policy }
     GitOpsSettings:
       type: object
@@ -7694,7 +7702,7 @@ components:
     Permission:
       type: string
       description: An authorization action (ADR-0009)
-      enum: [jobs:read, containers:read, containers:operate, containers:write, containers:exec, images:read, images:write, volumes:read, volumes:write, networks:read, networks:write, stacks:read, stacks:write, stacks:deploy, namespaces:read, namespaces:write, system:read, system:prune, registries:read, registries:write, users:read, users:write, settings:read, settings:write, audit:read, environments:write, host:exec]
+      enum: [jobs:read, containers:read, containers:operate, containers:write, containers:exec, containers:privileged, images:read, images:write, volumes:read, volumes:write, networks:read, networks:write, stacks:read, stacks:write, stacks:deploy, namespaces:read, namespaces:write, system:read, system:prune, registries:read, registries:write, users:read, users:write, settings:read, settings:write, audit:read, environments:write, host:exec]
     GitCommit:
       type: object
       required: [hash, message, author, date]

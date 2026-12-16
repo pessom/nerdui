@@ -180,6 +180,14 @@ func New(cfg Config) http.Handler {
 	})
 
 	guard := authz.NewGuard(cfg.Authorizer, auth.SubjectFromRequest, cfg.Logger)
+	// Callers with containers:privileged may deploy options that give power over the host;
+	// the runtime checks it, in jobs too (ADR-0078).
+	guard.Grants = func(r *http.Request) context.Context {
+		if guard.Allowed(r, authz.ContainersPrivileged) {
+			return deploypolicy.WithPrivileged(r.Context())
+		}
+		return r.Context()
+	}
 	var auditLog api.AuditLog
 	if cfg.Audit != nil {
 		guard.Auditor = cfg.Audit
@@ -204,6 +212,12 @@ func New(cfg Config) http.Handler {
 		// The server checked the user's permissions; it says whether they include host:exec.
 		handler.HostExecAllowed = func(r *http.Request) bool { return r.Header.Get(agent.HeaderHostExec) == "1" }
 		guard = authz.NewGuard(cfg.Authorizer, auth.SubjectFromRequest, cfg.Logger)
+		guard.Grants = func(r *http.Request) context.Context {
+			if r.Header.Get(agent.HeaderPrivileged) == "1" {
+				return deploypolicy.WithPrivileged(r.Context())
+			}
+			return r.Context()
+		}
 		r.Route("/api/v1", func(r chi.Router) {
 			r.Use(forwardedPrincipal)
 			handler.Routes(r, guard)

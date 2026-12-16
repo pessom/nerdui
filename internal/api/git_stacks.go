@@ -203,7 +203,8 @@ func (h *Handler) createGitStack(g *authz.Guard) http.HandlerFunc {
 		env, user, deploy := EnvFrom(r.Context()), principalName(r), req.Deploy
 		compose, svc := env.Runtime.Compose(), h.GitStacks
 		job, err := h.Jobs.Start(jobs.Spec{
-			Kind: "stack.git-clone", Title: "Create stack " + create.Name + " from Git", Environment: env.ID, Namespace: ns,
+			Values: r.Context(),
+			Kind:   "stack.git-clone", Title: "Create stack " + create.Name + " from Git", Environment: env.ID, Namespace: ns,
 			Resource: fmt.Sprintf("env/%s/ns/%s/stack/%s", env.ID, ns, create.Name),
 			Action:   string(authz.StacksWrite), User: user,
 		}, func(ctx context.Context, out *jobs.Output) error {
@@ -273,7 +274,8 @@ func (h *Handler) pullGitStack(w http.ResponseWriter, r *http.Request) {
 		title = "Pull and redeploy stack " + name
 	}
 	job, err := h.Jobs.Start(jobs.Spec{
-		Kind: "stack.git-pull", Title: title, Environment: env.ID, Namespace: ns,
+		Values: r.Context(),
+		Kind:   "stack.git-pull", Title: title, Environment: env.ID, Namespace: ns,
 		Resource: fmt.Sprintf("env/%s/ns/%s/stack/%s", env.ID, ns, name),
 		Action:   string(authz.StacksDeploy), User: user,
 	}, func(ctx context.Context, out *jobs.Output) error {

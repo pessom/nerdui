@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/pessom/nerdui/internal/imagepolicy"
+	"github.com/pessom/nerdui/internal/privileged"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/store/db"
 )
@@ -32,17 +33,23 @@ const (
 type Global struct {
 	// AllowedImages are image patterns (imagepolicy.Policy); empty allows every image.
 	AllowedImages []string `json:"allowedImages"`
+	// ForbidPrivileged refuses options that give power over the host (#81), even to callers
+	// with containers:privileged.
+	ForbidPrivileged bool `json:"forbidPrivileged"`
 }
 
 // Override is an environment's own policy.
 type Override struct {
 	// AllowedImages replace the global ones; empty allows every image on this environment.
 	AllowedImages []string `json:"allowedImages"`
+	// ForbidPrivileged replaces the global setting.
+	ForbidPrivileged bool `json:"forbidPrivileged"`
 }
 
 // Effective is the policy that applies on an environment.
 type Effective struct {
-	AllowedImages []string `json:"allowedImages"`
+	AllowedImages    []string `json:"allowedImages"`
+	ForbidPrivileged bool     `json:"forbidPrivileged"`
 	// Overridden is set when the environment has its own policy.
 	Overridden bool `json:"overridden"`
 }
@@ -147,13 +154,13 @@ func (s *Service) Effective(ctx context.Context, env string) (Effective, error) 
 		return Effective{}, err
 	}
 	if ok {
-		return Effective{AllowedImages: o.AllowedImages, Overridden: true}, nil
+		return Effective{AllowedImages: o.AllowedImages, ForbidPrivileged: o.ForbidPrivileged, Overridden: true}, nil
 	}
 	g, err := s.Global(ctx)
 	if err != nil {
 		return Effective{}, err
 	}
-	return Effective{AllowedImages: g.AllowedImages}, nil
+	return Effective{AllowedImages: g.AllowedImages, ForbidPrivileged: g.ForbidPrivileged}, nil
 }
 
 // Receive stores the policy the server handed an agent.
@@ -166,13 +173,17 @@ func (s *Service) Receive(ctx context.Context, e Effective) error {
 	return s.set(ctx, keyEffective, e)
 }
 
-// Guard returns the runtime check of the environment env() names (runtime.WithGuard).
-func (s *Service) Guard(env func() string) runtime.Guard {
+// Guard returns the runtime check of the environment env() names (runtime.WithGuard): the
+// allowed images, then the options that give power over the host, found by chk (ADR-0078).
+func (s *Service) Guard(env func() string, chk privileged.Checker) runtime.Guard {
 	return func(ctx context.Context, d runtime.Deployment) error {
 		e, err := s.Effective(ctx, env())
 		if err != nil {
 			return fmt.Errorf("deploy policy: %w", err)
 		}
-		return e.Images().CheckAll(d.Images)
+		if err := e.Images().CheckAll(d.Images); err != nil {
+			return err
+		}
+		return checkPrivileged(ctx, e, chk, d)
 	}
 }

@@ -19,18 +19,25 @@ describe("allowed images", () => {
 
   it("saves the global list and an environment's own (#95)", async () => {
     let policy = {
-      global: { allowedImages: ["docker.io/library/nginx"] },
-      environments: [] as { environment: string; allowedImages: string[] }[],
+      global: { allowedImages: ["docker.io/library/nginx"], forbidPrivileged: false },
+      environments: [] as {
+        environment: string;
+        allowedImages: string[];
+        forbidPrivileged: boolean;
+      }[],
     };
     const { calls } = fakeApi({
       ...signedIn,
       "GET /api/v1/deploy-policy": () => json(200, policy),
       "PUT /api/v1/deploy-policy": (c) => {
-        policy = { ...policy, global: c.body as { allowedImages: string[] } };
+        policy = { ...policy, global: c.body as typeof policy.global };
         return json(200, policy.global);
       },
       "PUT /api/v1/deploy-policy/environments/edge": (c) => {
-        const o = { environment: "edge", ...(c.body as { allowedImages: string[] }) };
+        const o = {
+          environment: "edge",
+          ...(c.body as { allowedImages: string[]; forbidPrivileged: boolean }),
+        };
         policy = { ...policy, environments: [o] };
         return json(200, o);
       },
@@ -53,16 +60,22 @@ describe("allowed images", () => {
         }),
     });
     renderApp("/settings");
-    const card = await screen.findByRole("region", { name: "Allowed images" });
-    const global = await within(card).findByLabelText("Every environment");
+    const card = await screen.findByRole("region", { name: "Deploy policy" });
+    const global = await within(card).findByLabelText("Allowed images on every environment");
     expect(global).toHaveValue("docker.io/library/nginx");
     fireEvent.change(global, { target: { value: "nginx\nghcr.io/acme" } });
+    fireEvent.click(
+      within(card).getByLabelText(
+        "Refuse options that give power over the host on every environment",
+      ),
+    );
     fireEvent.click(within(card).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(
         calls.find((c) => c.method === "PUT" && c.path === "/api/v1/deploy-policy")?.body,
       ).toEqual({
         allowedImages: ["nginx", "ghcr.io/acme"],
+        forbidPrivileged: true,
       }),
     );
 
@@ -76,12 +89,12 @@ describe("allowed images", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(calls.find((c) => c.path === "/api/v1/deploy-policy/environments/edge")?.body).toEqual(
-        { allowedImages: ["registry.example.com"] },
+        { allowedImages: ["registry.example.com"], forbidPrivileged: false },
       ),
     );
     const row = await within(card).findByRole("row", { name: /Edge/ });
     expect(row).toHaveTextContent("registry.example.com");
-    fireEvent.click(within(row).getByRole("button", { name: "Use the global list on edge" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Use the global policy on edge" }));
     await waitFor(() =>
       expect(within(card).queryByRole("row", { name: /Edge/ })).not.toBeInTheDocument(),
     );

@@ -55,25 +55,25 @@ func TestGuardCompose(t *testing.T) {
 	cc := clientCompose{guarded(&seen)}
 	ctx := context.Background()
 	for _, op := range []string{ComposeDown, ComposeStart, ComposeStop, ComposeRestart} {
-		if err := cc.checkCompose(ctx, "shop", dir, op, ComposeOptions{}, map[string]string{"TAG": "1.27"}); err != nil {
+		if err := cc.checkCompose(ctx, "default", "shop", dir, op, ComposeOptions{}, map[string]string{"TAG": "1.27"}); err != nil {
 			t.Fatalf("%s is not checked: %v", op, err)
 		}
 	}
-	if err := cc.checkCompose(ctx, "shop", dir, ComposeUp, ComposeOptions{}, map[string]string{"TAG": "1.27"}); !errors.Is(err, errGuard) {
+	if err := cc.checkCompose(ctx, "default", "shop", dir, ComposeUp, ComposeOptions{}, map[string]string{"TAG": "1.27"}); !errors.Is(err, errGuard) {
 		t.Fatalf("up: %v", err)
 	}
 	// Built images come from the host; the variables of the stack are applied.
 	if len(seen) != 1 || !slices.Equal(seen[0].Images, []string{"nginx:1.27", "postgres:17"}) || seen[0].Project == nil {
 		t.Fatalf("up: %+v", seen)
 	}
-	if err := cc.checkCompose(ctx, "shop", dir, ComposePull, ComposeOptions{Services: []string{"db"}}, nil); !errors.Is(err, errGuard) {
+	if err := cc.checkCompose(ctx, "default", "shop", dir, ComposePull, ComposeOptions{Services: []string{"db"}}, nil); !errors.Is(err, errGuard) {
 		t.Fatalf("pull: %v", err)
 	}
 	if d := seen[1]; !slices.Equal(d.Images, []string{"postgres:17"}) || d.Project != nil || !slices.Equal(d.Services, []string{"db"}) {
 		t.Fatalf("pull: %+v", d)
 	}
 	// Without a guard nothing is loaded.
-	if err := (clientCompose{New("", "default")}).checkCompose(ctx, "shop", t.TempDir(), ComposeUp, ComposeOptions{}, nil); err != nil {
+	if err := (clientCompose{New("", "default")}).checkCompose(ctx, "default", "shop", t.TempDir(), ComposeUp, ComposeOptions{}, nil); err != nil {
 		t.Fatal(err)
 	}
 }

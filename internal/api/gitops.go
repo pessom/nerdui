@@ -309,7 +309,8 @@ func (h *Handler) applyGitOps(g *authz.Guard) http.HandlerFunc {
 		}
 		op := newGroupOp(h, r, 1, 0)
 		job, err := h.Jobs.Start(jobs.Spec{
-			Kind: "gitops.apply", Title: "Apply stacks from " + s.RepoURL + " (" + shortHash(plan.Commit.Hash) + ")",
+			Values: r.Context(),
+			Kind:   "gitops.apply", Title: "Apply stacks from " + s.RepoURL + " (" + shortHash(plan.Commit.Hash) + ")",
 			Resource: "gitops", Action: string(authz.StacksDeploy), User: op.user,
 		}, func(ctx context.Context, out *jobs.Output) error {
 			op.out = out

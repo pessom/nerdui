@@ -18,6 +18,7 @@ import (
 
 	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/auth"
+	"github.com/pessom/nerdui/internal/deploypolicy"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/httpjson"
 )
@@ -208,6 +209,11 @@ func (h *Handler) setHostExec(r *http.Request) {
 	r.Header.Del(agent.HeaderHostExec)
 	if h.mayExecOnHost(r) {
 		r.Header.Set(agent.HeaderHostExec, "1")
+	}
+	// Whether the caller may deploy options that give power over the host (ADR-0078).
+	r.Header.Del(agent.HeaderPrivileged)
+	if deploypolicy.Privileged(r.Context()) {
+		r.Header.Set(agent.HeaderPrivileged, "1")
 	}
 }
 

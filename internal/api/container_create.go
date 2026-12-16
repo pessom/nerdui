@@ -77,7 +77,8 @@ func (h *Handler) createContainer(w http.ResponseWriter, r *http.Request) {
 	containers := env.Runtime.Containers()
 	spec, start := req.CreateSpec, req.Start
 	job, err := h.Jobs.Start(jobs.Spec{
-		Kind: "container.create", Title: title, Environment: env.ID, Namespace: ns,
+		Values: r.Context(),
+		Kind:   "container.create", Title: title, Environment: env.ID, Namespace: ns,
 		Resource: resource, Action: string(authz.ContainersWrite), User: user,
 	}, func(ctx context.Context, out *jobs.Output) error {
 		id, err := containers.Create(ctx, ns, spec, start, out)
@@ -187,7 +188,8 @@ func (h *Handler) recreateContainer(w http.ResponseWriter, r *http.Request) {
 	}
 	spec, opts := req.CreateSpec, runtime.RecreateOptions{Pull: req.Pull}
 	job, err := h.Jobs.Start(jobs.Spec{
-		Kind: "container.recreate", Title: verb + " container " + cur.Spec.Name, Environment: env.ID, Namespace: ns,
+		Values: r.Context(),
+		Kind:   "container.recreate", Title: verb + " container " + cur.Spec.Name, Environment: env.ID, Namespace: ns,
 		Resource: fmt.Sprintf("env/%s/ns/%s/container/%s", env.ID, ns, cur.Spec.Name),
 		Action:   string(authz.ContainersWrite), User: user,
 	}, func(ctx context.Context, out *jobs.Output) error {

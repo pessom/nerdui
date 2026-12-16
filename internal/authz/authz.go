@@ -36,6 +36,9 @@ const (
 	ContainersOperate Action = "containers:operate" // start, stop, restart, kill, pause
 	ContainersWrite   Action = "containers:write"   // create, recreate, remove
 	ContainersExec    Action = "containers:exec"    // web terminal (kept separate for #102)
+	// ContainersPrivileged deploys containers and stacks with options that give power over the
+	// host: privileged mode, host namespaces, devices, system bind mounts (#81, ADR-0078).
+	ContainersPrivileged Action = "containers:privileged"
 
 	ImagesRead  Action = "images:read"
 	ImagesWrite Action = "images:write" // pull, tag, push, remove
@@ -72,7 +75,7 @@ const (
 
 var catalog = []Action{
 	SessionSelf, JobsRead,
-	ContainersRead, ContainersOperate, ContainersWrite, ContainersExec,
+	ContainersRead, ContainersOperate, ContainersWrite, ContainersExec, ContainersPrivileged,
 	ImagesRead, ImagesWrite,
 	VolumesRead, VolumesWrite, NetworksRead, NetworksWrite,
 	StacksRead, StacksWrite, StacksDeploy,

@@ -34,6 +34,9 @@ const (
 	// HeaderHostExec is "1" when the user may run commands on the host (host:exec): the agent
 	// checks it for scripts on the host (ADR-0071), since it checks no permissions itself.
 	HeaderHostExec = "X-Nerdui-Agent-Host-Exec"
+	// HeaderPrivileged is "1" when the user may deploy options that give power over the host
+	// (containers:privileged, ADR-0078).
+	HeaderPrivileged = "X-Nerdui-Agent-Privileged"
 )
 
 // EnrolTTL is how long an enrolment token is valid.

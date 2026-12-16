@@ -86,3 +86,4 @@ We record significant architectural decisions as ADRs
 | 0075 | [Backing up the configuration of stacks to Git](0075-stacks-git-backup.md) | Accepted |
 | 0076 | [Stacks as code](0076-stacks-as-code.md) | Accepted |
 | 0077 | [Deploy policies: allowed images](0077-deploy-policies.md) | Accepted |
+| 0078 | [Options that give power over the host](0078-privileged-options.md) | Accepted |

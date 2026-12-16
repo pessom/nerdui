@@ -8,7 +8,13 @@ import type { Permission } from "../lib/permissions";
 const permissionAreas: { area: string; permissions: Permission[] }[] = [
   {
     area: "Containers",
-    permissions: ["containers:read", "containers:operate", "containers:write", "containers:exec"],
+    permissions: [
+      "containers:read",
+      "containers:operate",
+      "containers:write",
+      "containers:exec",
+      "containers:privileged",
+    ],
   },
   { area: "Stacks", permissions: ["stacks:read", "stacks:deploy", "stacks:write"] },
   { area: "Images", permissions: ["images:read", "images:write"] },
