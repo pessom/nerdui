@@ -72,6 +72,8 @@ type Client struct {
 	vars func(ctx context.Context, stack string) (map[string]string, error)
 	// guard checks deployments (WithGuard); nil: none.
 	guard Guard
+	// secrets resolves references to secret stores among a stack's variables (WithSecrets).
+	secrets func(ctx context.Context, vars map[string]string) (map[string]string, error)
 }
 
 // New creates a client. The connection is established on first use, so nerdui
@@ -112,6 +114,12 @@ func WithNerdctlConfig(cfg *config.Config) Option {
 // `nerdctl compose` as environment variables and used when compose files are loaded.
 func WithComposeVars(vars func(ctx context.Context, stack string) (map[string]string, error)) Option {
 	return func(c *Client) { c.vars = vars }
+}
+
+// WithSecrets sets how references to external secret stores among a stack's variables are
+// resolved (#36, ADR-0079): only when a stack is deployed, not when it is listed or validated.
+func WithSecrets(resolve func(ctx context.Context, vars map[string]string) (map[string]string, error)) Option {
+	return func(c *Client) { c.secrets = resolve }
 }
 
 // Nerdctl reports the host nerdctl binary and whether mutations are allowed (ADR-0011).

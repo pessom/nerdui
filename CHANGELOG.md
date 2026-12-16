@@ -9,6 +9,11 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- External secret stores (#36, ADR-0079): HashiCorp Vault / OpenBao and Bitwarden Secrets
+  Manager, under Server settings. A stack variable whose value is
+  `secret://<store>/<path>#<key>` gets the secret when the stack is deployed; the server reads
+  it, for agents too, which never hold the store's credentials. Stores can be limited to some
+  environments.
 - Allowed images (#95, ADR-0077): under Server settings, a list of registries, namespaces and
   repositories that images may come from, for every environment, with an own list per
   environment. Pulls, new and recreated containers and stack deploys of other images are
@@ -18,6 +23,10 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   seccomp need the new `containers:privileged` permission (admin and editor roles). Automatic
   deploys and callers without it may only keep such options that already run. The *Deploy
   policy* card under Server settings can refuse them altogether, per environment too.
+
+### Upgrade notes
+
+- Database migration 32 (secret stores) is applied on start, with a backup.
 
 ## [0.5.0-rc.1] - 2026-12-16
 

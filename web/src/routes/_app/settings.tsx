@@ -9,6 +9,7 @@ import { DeployPolicySettingsCard } from "../../features/settings/DeployPolicySe
 import { GitOpsSettingsCard } from "../../features/settings/GitOpsSettingsCard";
 import { NotificationsSettingsCard } from "../../features/settings/NotificationsSettingsCard";
 import { OIDCSettingsCard } from "../../features/settings/OIDCSettingsCard";
+import { SecretStoresSettingsCard } from "../../features/settings/SecretStoresSettingsCard";
 import { SecuritySettingsCard } from "../../features/settings/SecuritySettingsCard";
 import { allows } from "../../lib/permissions";
 
@@ -36,6 +37,7 @@ function ServerSettingsPage() {
         <OIDCSettingsCard />
         <BackupSettingsCard />
         <DeployPolicySettingsCard />
+        <SecretStoresSettingsCard />
       </ReadOnlyUnless>
       <GitOpsSettingsCard
         write={allows(session, "settings:write")}

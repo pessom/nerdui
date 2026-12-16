@@ -272,6 +272,18 @@ type ScheduleRun struct {
 	Output     string
 }
 
+type SecretStore struct {
+	ID           int64
+	Name         string
+	Kind         string
+	Settings     string
+	Credentials  string
+	Environments string
+	CreatedBy    string
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
 type Session struct {
 	TokenHash  []byte
 	UserID     int64

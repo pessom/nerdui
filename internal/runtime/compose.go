@@ -249,6 +249,11 @@ func (cc clientCompose) Run(ctx context.Context, namespace, project, dir, op str
 	if err != nil {
 		return err
 	}
+	if cc.c.secrets != nil && len(vars) > 0 && op != ComposeStop && op != ComposeDown {
+		if vars, err = cc.c.secrets(ctx, vars); err != nil {
+			return fmt.Errorf("variables of stack %s: %w", project, err)
+		}
+	}
 	if err := cc.checkCompose(ctx, namespace, project, dir, op, opts, vars); err != nil {
 		return err
 	}

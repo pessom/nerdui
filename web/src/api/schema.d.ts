@@ -2260,6 +2260,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/secret-stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * External secret stores
+         * @description Requires `settings:read` (#36, ADR-0079). A stack variable whose value is
+         *     `secret://<store>/<path>#<key>` gets the secret's value when the stack is deployed;
+         *     the server reads it, for agents too. Credentials are never returned.
+         */
+        get: operations["listSecretStores"];
+        put?: never;
+        /**
+         * Add a secret store
+         * @description Requires `settings:write`.
+         */
+        post: operations["createSecretStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secret-stores/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a secret store
+         * @description Requires `settings:write`. The kind stays; without `credentials` the stored ones are kept.
+         */
+        put: operations["updateSecretStore"];
+        post?: never;
+        /**
+         * Remove a secret store
+         * @description Requires `settings:write`. References to it then fail to deploy.
+         */
+        delete: operations["deleteSecretStore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secret-stores/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in to a store, and read a secret
+         * @description Requires `settings:write`. With `reference`, also reads that secret; its value is not
+         *     returned.
+         */
+        post: operations["checkSecretStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deploy-policy": {
         parameters: {
             query?: never;
@@ -5537,6 +5612,63 @@ export interface components {
             files: components["schemas"]["ConfigFileInfo"][];
             /** Format: date-time */
             updatedAt: string;
+        };
+        SecretStoreSettings: {
+            /** @description Vault: its URL, e.g. https://vault.example.com:8200 */
+            address?: string;
+            /** @description Vault: the KV engine's path (empty: secret) */
+            mount?: string;
+            /** @enum {integer} */
+            kvVersion?: 1 | 2;
+            /** @description Vault Enterprise or OpenBao namespace */
+            namespace?: string;
+            /** @enum {string} */
+            auth?: "token" | "approle";
+            roleId?: string;
+            /** @description Empty: approle */
+            approleMount?: string;
+            /** @description Bitwarden: empty for bitwarden.com, e.g. https://identity.bitwarden.eu */
+            identityUrl?: string;
+            /** @description Bitwarden: empty for bitwarden.com, e.g. https://api.bitwarden.eu */
+            apiUrl?: string;
+            /** @description PEM certificate authority of the store */
+            caCert?: string;
+        };
+        SecretStore: {
+            /** Format: int64 */
+            id: number;
+            /** @description The name references use */
+            name: string;
+            /** @enum {string} */
+            kind: "vault" | "bitwarden";
+            settings: components["schemas"]["SecretStoreSettings"];
+            /** @description Environments that may use it; empty: every one */
+            environments: string[];
+            hasCredentials: boolean;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SecretStoreInput: {
+            name: string;
+            /**
+             * @description Required when creating
+             * @enum {string}
+             */
+            kind?: "vault" | "bitwarden";
+            settings: components["schemas"]["SecretStoreSettings"];
+            environments?: string[];
+            /** @description Replaces the stored credentials; absent keeps them */
+            credentials?: {
+                /** @description Vault token */
+                token?: string;
+                /** @description AppRole secret ID */
+                secretId?: string;
+                /** @description Bitwarden machine account access token */
+                accessToken?: string;
+            };
         };
         DeployPolicyGlobal: {
             /**
@@ -10800,6 +10932,147 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listSecretStores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stores */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        stores: components["schemas"]["SecretStore"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createSecretStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretStoreInput"];
+            };
+        };
+        responses: {
+            /** @description The store */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretStore"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateSecretStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretStoreInput"];
+            };
+        };
+        responses: {
+            /** @description The store */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretStore"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteSecretStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    checkSecretStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @example secret://vault/app/db#password */
+                    reference?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        error?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getDeployPolicy: {

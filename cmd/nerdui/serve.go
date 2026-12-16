@@ -43,6 +43,7 @@ import (
 	"github.com/pessom/nerdui/internal/scans"
 	"github.com/pessom/nerdui/internal/scheduler"
 	"github.com/pessom/nerdui/internal/secretbox"
+	"github.com/pessom/nerdui/internal/secretstores"
 	"github.com/pessom/nerdui/internal/server"
 	"github.com/pessom/nerdui/internal/stacks"
 	"github.com/pessom/nerdui/internal/store"
@@ -180,11 +181,27 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	// Bind mounts of nerdui's and containerd's data are dangerous too (#81).
 	hostPaths := privileged.Checker{Paths: append(slices.Clone(privileged.SystemPaths), absPath(cfg.DataDir), ncfg.DataRoot)}
 	var local *environment.Environment
+	// External secret stores (#36, ADR-0079): the server resolves references for its hosts and
+	// for agents, which ask it through their tunnel.
+	var secretStores *secretstores.Service
+	var outbox *agent.Outbox
+	if agentMode {
+		outbox = &agent.Outbox{Logger: logger}
+	} else {
+		secretStores = &secretstores.Service{Store: st.Write(), Box: box}
+	}
+	resolveSecrets := func(ctx context.Context, vars map[string]string) (map[string]string, error) {
+		if outbox != nil {
+			return outbox.ResolveSecrets(ctx, vars)
+		}
+		return secretStores.Resolve(ctx, local.ID, vars)
+	}
 	rt := runtime.New(cfg.ContainerdAddress, cfg.Namespace,
 		runtime.WithNerdctl(cfg.NerdctlPath, cfg.SkipNerdctlVersionCheck),
 		runtime.WithNerdctlConfig(ncfg),
 		runtime.WithComposeVars(stackVars.Values),
-		runtime.WithGuard(policies.Guard(func() string { return local.ID }, hostPaths)))
+		runtime.WithGuard(policies.Guard(func() string { return local.ID }, hostPaths)),
+		runtime.WithSecrets(resolveSecrets))
 	local = environment.Local(rt, cfg.Namespace)
 	if agentMode {
 		// The agent serves its host as the environment it was enrolled as, so jobs, events and
@@ -227,9 +244,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	// results of its jobs to the server, which owns the channels and the audit log (ADR-0062).
 	hostname, _ := os.Hostname()
 	notifier := &notify.Service{Store: st.Write(), Host: hostname, Logger: logger}
-	var outbox *agent.Outbox
 	if agentMode {
-		outbox = &agent.Outbox{Logger: logger}
 		notifier.Deliver = outbox.Notify
 	}
 	checks.Go(func() { notifier.Run(checkCtx) })
@@ -352,6 +367,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			return err
 		}
 		agents = &agent.Hub{Store: st.Write(), Version: version.Version, Logger: logger, Identity: ed25519.NewKeyFromSeed(seed),
+			ResolveSecrets: secretStores.ResolveRefs,
 			Reports: func(_ string, r agent.Report) {
 				for _, ev := range r.Events {
 					notifier.Notify(ev)
@@ -388,7 +404,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			ImageUpdates:  imageUpdates,
 			AutoUpdates:   autoUpdates,
 			Notifications: st.Write(), Notifier: notifier, Audit: auditLog,
-			EnvStore: envStore, EnvGroups: envGroups, Policies: policies, Configs: hostCfgs, ConfigsDir: filepath.Join(cfg.DataDir, "configs"), Agents: agents, Fingerprint: func() string { return fingerprint },
+			EnvStore: envStore, EnvGroups: envGroups, Policies: policies, SecretStores: secretStores, Configs: hostCfgs, ConfigsDir: filepath.Join(cfg.DataDir, "configs"), Agents: agents, Fingerprint: func() string { return fingerprint },
 			Agent: agentMode,
 			Background: func() context.Context {
 				if agentMode {
