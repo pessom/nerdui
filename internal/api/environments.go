@@ -21,6 +21,7 @@ import (
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
 	"github.com/pessom/nerdui/internal/configs"
+	"github.com/pessom/nerdui/internal/deploypolicy"
 	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/gitstacks"
@@ -100,6 +101,8 @@ type Handler struct {
 	Agents   *agent.Hub
 	// Groups keeps environment tags and groups (#103, ADR-0069); nil disables them.
 	Groups *envgroups.Service
+	// Policies are the deploy policies (ADR-0077); nil: none.
+	Policies *deploypolicy.Service
 	// Local serves this server's API in process, without authentication, for work the server
 	// does itself on several environments (group deploys, #104); nil disables that work. The
 	// acting user is passed in the agent forwarding headers.
@@ -145,6 +148,7 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 	h.environmentGroupRoutes(r, g)
 	h.configRoutes(r, g)
 	h.gitopsRoutes(r, g)
+	h.deployPolicyRoutes(r, g)
 	r.Route("/environments/{env}", func(r chi.Router) {
 		r.Use(h.resolveEnv)
 		h.environmentSelfRoutes(r, g)

@@ -61,6 +61,9 @@ type Hub struct {
 	// Identity is the server's key, proving it to agents on each TLS session (ADR-0073);
 	// nil proves nothing (agents then rely on the certificate).
 	Identity ed25519.PrivateKey
+	// Connected is called, in its own goroutine, when an agent of the server's version
+	// connects: the server hands it its settings, such as the deploy policy (ADR-0077).
+	Connected func(ctx context.Context, env string)
 
 	mu    sync.RWMutex
 	conns map[string]*conn
@@ -267,6 +270,9 @@ func (h *Hub) Connect(w http.ResponseWriter, r *http.Request) {
 	}
 	h.seen(env, version)
 	go h.serveReports(ctx, env, session)
+	if h.Connected != nil && Compatible(h.Version, version) {
+		go h.Connected(context.WithoutCancel(ctx), env)
+	}
 	if e.KeyRotatedAt > 0 && h.now().Sub(time.Unix(e.KeyRotatedAt, 0)) > KeyRotation && Compatible(h.Version, version) {
 		go func() {
 			if err := h.RotateKey(context.WithoutCancel(ctx), env); err != nil {
@@ -402,6 +408,12 @@ func (h *Hub) RotateKey(ctx context.Context, env string) error {
 	}
 	h.logger().Info("agent key rotated", "environment", env)
 	return nil
+}
+
+// Call posts body as JSON to path on a connected agent, as the server, and decodes the answer
+// into out unless it is nil.
+func (h *Hub) Call(ctx context.Context, env, path string, body, out any) error {
+	return h.callJSON(ctx, env, path, body, out)
 }
 
 func (h *Hub) callJSON(ctx context.Context, env, path string, body, out any) error {

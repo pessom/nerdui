@@ -245,6 +245,23 @@ database with the key in `<data-dir>/secret.key`, created at the first start
 variables cannot be read and stacks that use them do not deploy. Backups of nerdui include it.
 `--secret-key-file` (`NERDUI_SECRET_KEY_FILE`) keeps the key elsewhere, e.g. on another disk.
 
+## Allowed images
+
+Under **Server settings → Allowed images** an administrator can limit where images may come
+from (ADR-0077): one entry per line, a registry (`ghcr.io`), a namespace (`ghcr.io/acme`) or a
+repository (`nginx`, `registry.example.com:5000/app`), each with everything below it; `*`
+matches within a path segment. An environment can have its own list instead of the global one,
+for example only the company registry in production and anything on a test host.
+
+nerdui then refuses to pull an image from another source, or to create a container or deploy a
+stack with one, whoever or whatever asks: people, Git webhooks and automatic deploys, image
+updates, group deploys and stacks as code. The error names the images that are not allowed.
+What already runs is left alone. Agents get the list of their environment from the server when
+they connect and whenever it changes.
+
+Not covered: base images of image builds, images loaded from an archive, and `nerdctl` used
+directly on the host.
+
 ## Metrics history (Prometheus, optional)
 
 The Stats tab of a container can show CPU, memory, block I/O and PIDs for the last hour up to a

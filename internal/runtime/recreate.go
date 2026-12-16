@@ -51,6 +51,9 @@ func (cc clientContainers) Recreate(ctx context.Context, namespace, ref string, 
 	if _, err := CreateArgs(spec); err != nil {
 		return "", err
 	}
+	if err := cc.c.check(ctx, Deployment{Images: []string{spec.Image}, Container: &spec}); err != nil {
+		return "", err
+	}
 	if opts.Pull {
 		if err := cc.c.Images().Pull(ctx, namespace, spec.Image, PullOptions{}, out); err != nil {
 			return "", err

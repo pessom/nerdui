@@ -70,6 +70,8 @@ type Client struct {
 	images *imageCache
 	// vars returns nerdui's variables of a stack (#35); nil: none.
 	vars func(ctx context.Context, stack string) (map[string]string, error)
+	// guard checks deployments (WithGuard); nil: none.
+	guard Guard
 }
 
 // New creates a client. The connection is established on first use, so nerdui

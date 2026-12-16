@@ -7,6 +7,13 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Added
+
+- Allowed images (#95, ADR-0077): under Server settings, a list of registries, namespaces and
+  repositories that images may come from, for every environment, with an own list per
+  environment. Pulls, new and recreated containers and stack deploys of other images are
+  refused, automatic deploys and updates on agents included; running containers are left alone.
+
 ## [0.5.0-rc.1] - 2026-12-16
 
 First release candidate of 0.5, for GitOps; it includes everything of 0.4.0-rc.1, which is not

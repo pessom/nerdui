@@ -28,6 +28,7 @@ import (
 	"github.com/pessom/nerdui/internal/backup"
 	"github.com/pessom/nerdui/internal/config"
 	"github.com/pessom/nerdui/internal/configs"
+	"github.com/pessom/nerdui/internal/deploypolicy"
 	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/events"
@@ -172,11 +173,15 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	}
 	logger.Info("nerdctl config", "path", ncfgPath, "data_root", ncfg.DataRoot)
 	stackVars := &variables.Service{Store: st.Write(), Box: box}
+	// What may be deployed (ADR-0077): an agent checks the policy the server handed it.
+	policies := &deploypolicy.Service{Store: st.Write(), Agent: agentMode}
+	var local *environment.Environment
 	rt := runtime.New(cfg.ContainerdAddress, cfg.Namespace,
 		runtime.WithNerdctl(cfg.NerdctlPath, cfg.SkipNerdctlVersionCheck),
 		runtime.WithNerdctlConfig(ncfg),
-		runtime.WithComposeVars(stackVars.Values))
-	local := environment.Local(rt, cfg.Namespace)
+		runtime.WithComposeVars(stackVars.Values),
+		runtime.WithGuard(policies.Guard(func() string { return local.ID })))
+	local = environment.Local(rt, cfg.Namespace)
 	if agentMode {
 		// The agent serves its host as the environment it was enrolled as, so jobs, events and
 		// paths carry the server's ID for it.
@@ -379,7 +384,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			ImageUpdates:  imageUpdates,
 			AutoUpdates:   autoUpdates,
 			Notifications: st.Write(), Notifier: notifier, Audit: auditLog,
-			EnvStore: envStore, EnvGroups: envGroups, Configs: hostCfgs, ConfigsDir: filepath.Join(cfg.DataDir, "configs"), Agents: agents, Fingerprint: func() string { return fingerprint },
+			EnvStore: envStore, EnvGroups: envGroups, Policies: policies, Configs: hostCfgs, ConfigsDir: filepath.Join(cfg.DataDir, "configs"), Agents: agents, Fingerprint: func() string { return fingerprint },
 			Agent: agentMode,
 			Background: func() context.Context {
 				if agentMode {

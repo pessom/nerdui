@@ -388,13 +388,16 @@ func (cc clientContainers) Create(ctx context.Context, namespace string, spec Cr
 	if err != nil {
 		return "", err
 	}
-	cl, err := cc.c.conn()
-	if err != nil {
-		return "", err
-	}
 	ref, err := referenceutil.Parse(spec.Image)
 	if err != nil {
 		return "", invalid("invalid image reference %q", spec.Image)
+	}
+	if err := cc.c.check(ctx, Deployment{Images: []string{spec.Image}, Container: &spec}); err != nil {
+		return "", err
+	}
+	cl, err := cc.c.conn()
+	if err != nil {
+		return "", err
 	}
 	if _, err := cl.ImageService().Get(namespaces.WithNamespace(ctx, namespace), ref.String()); errdefs.IsNotFound(err) {
 		if err := cc.c.Images().Pull(ctx, namespace, spec.Image, PullOptions{}, out); err != nil {

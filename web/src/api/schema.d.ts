@@ -2260,6 +2260,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deploy-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The images that may be deployed
+         * @description Requires `settings:read` (#95, ADR-0077). The global allowlist and the environments that
+         *     override it.
+         */
+        get: operations["getDeployPolicy"];
+        /**
+         * Set the images every environment may deploy
+         * @description Requires `settings:write`. Applies to environments without their own policy; connected
+         *     agents get it at once, others when they connect. An empty list allows every image.
+         */
+        put: operations["putDeployPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deploy-policy/environments/{env}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The policy that applies on an environment
+         * @description Requires `settings:read`.
+         */
+        get: operations["getEnvironmentDeployPolicy"];
+        /**
+         * Give an environment its own policy
+         * @description Requires `settings:write`. Replaces the global allowlist on this environment; an empty
+         *     list allows every image there.
+         */
+        put: operations["putEnvironmentDeployPolicy"];
+        post?: never;
+        /**
+         * Make an environment follow the global policy
+         * @description Requires `settings:write`.
+         */
+        delete: operations["deleteEnvironmentDeployPolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environments/{env}/info": {
         parameters: {
             query?: never;
@@ -5479,6 +5537,28 @@ export interface components {
             files: components["schemas"]["ConfigFileInfo"][];
             /** Format: date-time */
             updatedAt: string;
+        };
+        DeployPolicyGlobal: {
+            /**
+             * @description Image repositories that may be deployed: a registry (`ghcr.io`), a namespace
+             *     (`ghcr.io/acme`) or a repository (`docker.io/library/nginx`), each allowing the
+             *     repositories below it; a segment may use `*` and `?`. Docker Hub names may be short
+             *     (`nginx`, `acme/app`). No tags or digests. Empty allows every image.
+             */
+            allowedImages: string[];
+        };
+        EnvironmentDeployPolicy: {
+            environment: string;
+            allowedImages: string[];
+        };
+        DeployPolicy: {
+            global: components["schemas"]["DeployPolicyGlobal"];
+            environments: components["schemas"]["EnvironmentDeployPolicy"][];
+        };
+        DeployPolicyEffective: {
+            allowedImages: string[];
+            /** @description The environment has its own policy */
+            overridden: boolean;
         };
         GitOpsSettings: {
             repoUrl: string;
@@ -10712,6 +10792,136 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getDeployPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployPolicy"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    putDeployPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployPolicyGlobal"];
+            };
+        };
+        responses: {
+            /** @description The policy, normalized */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployPolicyGlobal"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getEnvironmentDeployPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The effective policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployPolicyEffective"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putEnvironmentDeployPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployPolicyGlobal"];
+            };
+        };
+        responses: {
+            /** @description The environment's policy, normalized */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentDeployPolicy"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteEnvironmentDeployPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                env: components["parameters"]["Env"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getEnvironmentInfo: {

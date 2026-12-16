@@ -30,6 +30,7 @@ import (
 	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/backup"
 	"github.com/pessom/nerdui/internal/configs"
+	"github.com/pessom/nerdui/internal/deploypolicy"
 	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/gitstacks"
@@ -120,6 +121,8 @@ type Config struct {
 	Fingerprint func() string
 	// EnvGroups keeps environment tags and groups (#103, ADR-0069); nil disables them.
 	EnvGroups *envgroups.Service
+	// Policies are the deploy policies (ADR-0077).
+	Policies *deploypolicy.Service
 	// Configs keeps the configs of hosts (#106, ADR-0072); nil disables them. ConfigsDir is
 	// where this host keeps the configs delivered to it; empty disables writing them.
 	Configs    *configs.Service
@@ -194,7 +197,7 @@ func New(cfg Config) http.Handler {
 		Backup: cfg.Backup, Schedules: cfg.Schedules, Variables: cfg.Variables,
 		VolumeBackups: cfg.VolumeBackups, Templates: cfg.Templates,
 		HostMetrics: cfg.HostMetrics, BuildDir: cfg.BuildDir,
-		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, RunScript: cfg.RunScript,
+		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, Policies: cfg.Policies, RunScript: cfg.RunScript,
 		Configs: cfg.Configs, ConfigsDir: configs.Dir{Path: cfg.ConfigsDir}, AgentKeys: cfg.AgentKeys, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
 	}
 	if cfg.Agent {
@@ -240,6 +243,9 @@ func New(cfg Config) http.Handler {
 	handler.Local = local
 	if cfg.Background != nil {
 		go handler.RunGitOps(cfg.Background)
+	}
+	if cfg.Agents != nil && cfg.Policies != nil {
+		cfg.Agents.Connected = handler.PushDeployPolicy
 	}
 	handler.HostExecAllowed = func(r *http.Request) bool { return guard.Allowed(r, authz.HostExec) }
 	r.Route("/api/v1", func(r chi.Router) {
