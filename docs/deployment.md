@@ -245,6 +245,23 @@ database with the key in `<data-dir>/secret.key`, created at the first start
 variables cannot be read and stacks that use them do not deploy. Backups of nerdui include it.
 `--secret-key-file` (`NERDUI_SECRET_KEY_FILE`) keeps the key elsewhere, e.g. on another disk.
 
+### External secret stores
+
+Instead of storing a secret in nerdui, a variable can refer to a secret store (ADR-0079): add
+the store under **Server settings → Secret stores** and give the variable a value such as
+
+- `secret://vault/app/db#password`: key `password` of the KV secret `app/db` in HashiCorp Vault
+  or OpenBao (token or AppRole sign-in, KV version 1 or 2, namespaces);
+- `secret://bitwarden/0b6c5c4e-…`: the value of a Bitwarden Secrets Manager secret by its ID
+  (`#note` for its note), read with a machine account's access token; set the identity and API
+  URLs for the EU cloud (`https://identity.bitwarden.eu`, `https://api.bitwarden.eu`) or a
+  self-hosted server.
+
+The value is read when the stack is deployed, by the server, also for stacks of remote
+environments: agents ask the server and never hold the store's credentials. A store can be
+limited to some environments. *Check* on a store signs in and can read one secret to try a
+reference. The reference itself is not secret: it shows in the UI and in Git backups.
+
 ## Deploy policy: allowed images
 
 Under **Server settings → Deploy policy** an administrator can limit where images may come

@@ -155,6 +155,12 @@ func apiCall(ctx context.Context, t *testing.T, base string, is auth.Issued, met
 // configuration (services with the agent's own database).
 func startAgent(ctx context.Context, t *testing.T, server, token string, hub *agent.Hub, setup func(*Config)) {
 	t.Helper()
+	startAgentWith(ctx, t, server, token, hub, setup, nil)
+}
+
+// startAgentWith is startAgent with an outbox for the agent's reports and requests.
+func startAgentWith(ctx context.Context, t *testing.T, server, token string, hub *agent.Hub, setup func(*Config), outbox *agent.Outbox) {
+	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	state, err := agent.Join(ctx, agent.JoinOptions{Server: server, Token: token, DataDir: t.TempDir(), Version: "0.4.2"})
 	if err != nil {
@@ -167,7 +173,7 @@ func startAgent(ctx context.Context, t *testing.T, server, token string, hub *ag
 		setup(&cfg)
 	}
 	agentAPI := New(cfg)
-	go func() { _ = agent.Run(ctx, state, "0.4.2", agentAPI, nil, logger) }()
+	go func() { _ = agent.Run(ctx, state, "0.4.2", agentAPI, outbox, logger) }()
 	deadline := time.Now().Add(10 * time.Second)
 	for !hub.Status(state.Environment).Online {
 		if time.Now().After(deadline) {

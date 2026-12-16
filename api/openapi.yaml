@@ -2795,6 +2795,112 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/v1/secret-stores:
+    get:
+      tags: [settings]
+      operationId: listSecretStores
+      summary: External secret stores
+      description: |
+        Requires `settings:read` (#36, ADR-0079). A stack variable whose value is
+        `secret://<store>/<path>#<key>` gets the secret's value when the stack is deployed;
+        the server reads it, for agents too. Credentials are never returned.
+      responses:
+        "200":
+          description: The stores
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stores]
+                properties:
+                  stores: { type: array, items: { $ref: "#/components/schemas/SecretStore" } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [settings]
+      operationId: createSecretStore
+      summary: Add a secret store
+      description: Requires `settings:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SecretStoreInput" }
+      responses:
+        "201":
+          description: The store
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecretStore" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/secret-stores/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    put:
+      tags: [settings]
+      operationId: updateSecretStore
+      summary: Change a secret store
+      description: Requires `settings:write`. The kind stays; without `credentials` the stored ones are kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SecretStoreInput" }
+      responses:
+        "200":
+          description: The store
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecretStore" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [settings]
+      operationId: deleteSecretStore
+      summary: Remove a secret store
+      description: Requires `settings:write`. References to it then fail to deploy.
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/secret-stores/{id}/check:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      tags: [settings]
+      operationId: checkSecretStore
+      summary: Sign in to a store, and read a secret
+      description: |
+        Requires `settings:write`. With `reference`, also reads that secret; its value is not
+        returned.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reference: { type: string, examples: ["secret://vault/app/db#password"] }
+      responses:
+        "200":
+          description: The result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean }
+                  error: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/deploy-policy:
     get:
       tags: [settings]
@@ -6802,6 +6908,47 @@ components:
         path: { type: string, description: The directory on the host, to mount in stacks }
         files: { type: array, items: { $ref: "#/components/schemas/ConfigFileInfo" } }
         updatedAt: { type: string, format: date-time }
+    SecretStoreSettings:
+      type: object
+      properties:
+        address: { type: string, description: "Vault: its URL, e.g. https://vault.example.com:8200" }
+        mount: { type: string, description: "Vault: the KV engine's path (empty: secret)" }
+        kvVersion: { type: integer, enum: [1, 2] }
+        namespace: { type: string, description: "Vault Enterprise or OpenBao namespace" }
+        auth: { type: string, enum: [token, approle] }
+        roleId: { type: string }
+        approleMount: { type: string, description: "Empty: approle" }
+        identityUrl: { type: string, description: "Bitwarden: empty for bitwarden.com, e.g. https://identity.bitwarden.eu" }
+        apiUrl: { type: string, description: "Bitwarden: empty for bitwarden.com, e.g. https://api.bitwarden.eu" }
+        caCert: { type: string, description: PEM certificate authority of the store }
+    SecretStore:
+      type: object
+      required: [id, name, kind, settings, environments, hasCredentials, createdBy, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, description: The name references use }
+        kind: { type: string, enum: [vault, bitwarden] }
+        settings: { $ref: "#/components/schemas/SecretStoreSettings" }
+        environments: { type: array, items: { type: string }, description: "Environments that may use it; empty: every one" }
+        hasCredentials: { type: boolean }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    SecretStoreInput:
+      type: object
+      required: [name, settings]
+      properties:
+        name: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,62}$" }
+        kind: { type: string, enum: [vault, bitwarden], description: Required when creating }
+        settings: { $ref: "#/components/schemas/SecretStoreSettings" }
+        environments: { type: array, items: { type: string } }
+        credentials:
+          type: object
+          description: Replaces the stored credentials; absent keeps them
+          properties:
+            token: { type: string, description: Vault token }
+            secretId: { type: string, description: AppRole secret ID }
+            accessToken: { type: string, description: Bitwarden machine account access token }
     DeployPolicyGlobal:
       type: object
       required: [allowedImages]

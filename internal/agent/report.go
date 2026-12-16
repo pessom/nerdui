@@ -61,6 +61,8 @@ type Outbox struct {
 	jobs    []JobResult
 	dropped int
 	wake    chan struct{}
+	// session is the tunnel while connected: secret references are resolved through it.
+	session *yamux.Session
 }
 
 func (o *Outbox) log() *slog.Logger {
@@ -133,6 +135,16 @@ func (o *Outbox) putBack(r Report) {
 
 // run sends reports over session until it closes or ctx ends.
 func (o *Outbox) run(ctx context.Context, session *yamux.Session) {
+	o.mu.Lock()
+	o.session = session
+	o.mu.Unlock()
+	defer func() {
+		o.mu.Lock()
+		if o.session == session {
+			o.session = nil
+		}
+		o.mu.Unlock()
+	}()
 	client := &http.Client{
 		Timeout: reportTimeout,
 		Transport: &http.Transport{
@@ -205,6 +217,24 @@ func (h *Hub) serveReports(ctx context.Context, env string, session *yamux.Sessi
 			h.Reports(env, rep)
 		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST "+SecretsPath, func(w http.ResponseWriter, r *http.Request) {
+		var req SecretsRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, maxReport)).Decode(&req); err != nil || len(req.Refs) == 0 || len(req.Refs) > maxRefs {
+			httpjson.WriteError(w, http.StatusBadRequest, httpjson.CodeInvalidArgument, "invalid request")
+			return
+		}
+		if h.ResolveSecrets == nil {
+			httpjson.WriteError(w, http.StatusNotImplemented, httpjson.CodeUnavailable, "the server has no secret stores")
+			return
+		}
+		// The tunnel names the environment: an agent gets only what its environment may use.
+		values, err := h.ResolveSecrets(r.Context(), env, req.Refs)
+		if err != nil {
+			httpjson.WriteErr(w, r, h.logger(), err)
+			return
+		}
+		httpjson.Write(w, http.StatusOK, SecretsResponse{Values: values})
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
