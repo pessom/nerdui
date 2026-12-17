@@ -42,6 +42,7 @@ import (
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/scans"
 	"github.com/pessom/nerdui/internal/scheduler"
+	"github.com/pessom/nerdui/internal/secretstores"
 	"github.com/pessom/nerdui/internal/stacks"
 	"github.com/pessom/nerdui/internal/templates"
 	"github.com/pessom/nerdui/internal/tlsutil"
@@ -123,6 +124,8 @@ type Config struct {
 	EnvGroups *envgroups.Service
 	// Policies are the deploy policies (ADR-0077).
 	Policies *deploypolicy.Service
+	// SecretStores are the external secret stores (ADR-0079).
+	SecretStores *secretstores.Service
 	// Configs keeps the configs of hosts (#106, ADR-0072); nil disables them. ConfigsDir is
 	// where this host keeps the configs delivered to it; empty disables writing them.
 	Configs    *configs.Service
@@ -205,7 +208,7 @@ func New(cfg Config) http.Handler {
 		Backup: cfg.Backup, Schedules: cfg.Schedules, Variables: cfg.Variables,
 		VolumeBackups: cfg.VolumeBackups, Templates: cfg.Templates,
 		HostMetrics: cfg.HostMetrics, BuildDir: cfg.BuildDir,
-		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, Policies: cfg.Policies, RunScript: cfg.RunScript,
+		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, Policies: cfg.Policies, SecretStores: cfg.SecretStores, RunScript: cfg.RunScript,
 		Configs: cfg.Configs, ConfigsDir: configs.Dir{Path: cfg.ConfigsDir}, AgentKeys: cfg.AgentKeys, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
 	}
 	if cfg.Agent {

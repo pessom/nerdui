@@ -64,6 +64,9 @@ type Hub struct {
 	// Connected is called, in its own goroutine, when an agent of the server's version
 	// connects: the server hands it its settings, such as the deploy policy (ADR-0077).
 	Connected func(ctx context.Context, env string)
+	// ResolveSecrets returns the values of secret references for an agent's environment
+	// (#36, ADR-0079); nil: agents cannot use secret stores.
+	ResolveSecrets func(ctx context.Context, env string, refs []string) (map[string]string, error)
 
 	mu    sync.RWMutex
 	conns map[string]*conn
