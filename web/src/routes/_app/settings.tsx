@@ -5,6 +5,7 @@ import { Stack, Text, Title } from "@mantine/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { ReadOnlyUnless } from "../../components/ReadOnlyUnless";
 import { BackupSettingsCard } from "../../features/settings/BackupSettingsCard";
+import { DeployPolicySettingsCard } from "../../features/settings/DeployPolicySettingsCard";
 import { GitOpsSettingsCard } from "../../features/settings/GitOpsSettingsCard";
 import { NotificationsSettingsCard } from "../../features/settings/NotificationsSettingsCard";
 import { OIDCSettingsCard } from "../../features/settings/OIDCSettingsCard";
@@ -34,6 +35,7 @@ function ServerSettingsPage() {
         <SecuritySettingsCard />
         <OIDCSettingsCard />
         <BackupSettingsCard />
+        <DeployPolicySettingsCard />
       </ReadOnlyUnless>
       <GitOpsSettingsCard
         write={allows(session, "settings:write")}

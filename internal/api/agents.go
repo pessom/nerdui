@@ -281,6 +281,11 @@ func (h *Handler) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
 			h.Logger.Warn("forget the tags and groups of a removed environment", "environment", e.ID, "error", err)
 		}
 	}
+	if h.Policies != nil {
+		if err := h.Policies.DeleteOverride(r.Context(), e.ID); err != nil {
+			h.Logger.Warn("forget the deploy policy of a removed environment", "environment", e.ID, "error", err)
+		}
+	}
 	// Removing the environment revokes the agent's key: close its tunnel.
 	if h.Agents != nil {
 		h.Agents.Disconnect(e.ID)
@@ -411,6 +416,9 @@ func (h *Handler) AgentRoutes(r chi.Router, g *authz.Guard) {
 			h.log().Info("agent key rotated")
 			httpjson.Write(w, http.StatusOK, map[string]bool{"ok": true})
 		}))
+	}
+	if h.Policies != nil && h.Policies.Agent {
+		r.Method(http.MethodPost, "/agent/deploy-policy", g.Protect(authz.SettingsWrite, h.receiveDeployPolicy))
 	}
 	r.Method(http.MethodGet, "/agent/jobs", g.Protect(authz.JobsRead, func(w http.ResponseWriter, _ *http.Request) {
 		out := []AgentJob{}

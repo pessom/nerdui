@@ -2795,6 +2795,92 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/v1/deploy-policy:
+    get:
+      tags: [settings]
+      operationId: getDeployPolicy
+      summary: The images that may be deployed
+      description: |
+        Requires `settings:read` (#95, ADR-0077). The global allowlist and the environments that
+        override it.
+      responses:
+        "200":
+          description: The policies
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeployPolicy" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [settings]
+      operationId: putDeployPolicy
+      summary: Set the images every environment may deploy
+      description: |
+        Requires `settings:write`. Applies to environments without their own policy; connected
+        agents get it at once, others when they connect. An empty list allows every image.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeployPolicyGlobal" }
+      responses:
+        "200":
+          description: The policy, normalized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeployPolicyGlobal" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/deploy-policy/environments/{env}:
+    parameters:
+      - $ref: "#/components/parameters/Env"
+    get:
+      tags: [settings]
+      operationId: getEnvironmentDeployPolicy
+      summary: The policy that applies on an environment
+      description: Requires `settings:read`.
+      responses:
+        "200":
+          description: The effective policy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeployPolicyEffective" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [settings]
+      operationId: putEnvironmentDeployPolicy
+      summary: Give an environment its own policy
+      description: |
+        Requires `settings:write`. Replaces the global allowlist on this environment; an empty
+        list allows every image there.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeployPolicyGlobal" }
+      responses:
+        "200":
+          description: The environment's policy, normalized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvironmentDeployPolicy" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [settings]
+      operationId: deleteEnvironmentDeployPolicy
+      summary: Make an environment follow the global policy
+      description: Requires `settings:write`.
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/environments/{env}/info:
     parameters:
       - $ref: "#/components/parameters/Env"
@@ -6716,6 +6802,37 @@ components:
         path: { type: string, description: The directory on the host, to mount in stacks }
         files: { type: array, items: { $ref: "#/components/schemas/ConfigFileInfo" } }
         updatedAt: { type: string, format: date-time }
+    DeployPolicyGlobal:
+      type: object
+      required: [allowedImages]
+      properties:
+        allowedImages:
+          type: array
+          maxItems: 200
+          items: { type: string }
+          description: |
+            Image repositories that may be deployed: a registry (`ghcr.io`), a namespace
+            (`ghcr.io/acme`) or a repository (`docker.io/library/nginx`), each allowing the
+            repositories below it; a segment may use `*` and `?`. Docker Hub names may be short
+            (`nginx`, `acme/app`). No tags or digests. Empty allows every image.
+    EnvironmentDeployPolicy:
+      type: object
+      required: [environment, allowedImages]
+      properties:
+        environment: { type: string }
+        allowedImages: { type: array, items: { type: string } }
+    DeployPolicy:
+      type: object
+      required: [global, environments]
+      properties:
+        global: { $ref: "#/components/schemas/DeployPolicyGlobal" }
+        environments: { type: array, items: { $ref: "#/components/schemas/EnvironmentDeployPolicy" } }
+    DeployPolicyEffective:
+      type: object
+      required: [allowedImages, overridden]
+      properties:
+        allowedImages: { type: array, items: { type: string } }
+        overridden: { type: boolean, description: The environment has its own policy }
     GitOpsSettings:
       type: object
       required: [repoUrl, branch, path, pollInterval]

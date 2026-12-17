@@ -35,6 +35,9 @@ func (ci clientImages) Pull(ctx context.Context, namespace, ref string, opts Pul
 	if _, err := referenceutil.Parse(ref); err != nil || ref == "" {
 		return fmt.Errorf("%w: invalid image reference %q", errdefs.ErrInvalidArgument, ref)
 	}
+	if err := ci.c.check(ctx, Deployment{Images: []string{ref}}); err != nil {
+		return err
+	}
 	if opts.AllPlatforms && opts.Platform != "" {
 		return fmt.Errorf("%w: platform and all platforms are mutually exclusive", errdefs.ErrInvalidArgument)
 	}
