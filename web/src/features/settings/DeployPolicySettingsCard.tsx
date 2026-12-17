@@ -4,7 +4,9 @@
 import {
   ActionIcon,
   Alert,
+  Badge,
   Button,
+  Checkbox,
   Code,
   Group,
   Modal,
@@ -27,10 +29,25 @@ import { parsePatterns } from "./patterns";
 
 const policyKey = ["deploy-policy"] as const;
 
+/** A policy being edited: the allowed images as text, one per line. */
+interface Draft {
+  text: string;
+  forbidPrivileged: boolean;
+}
+
+function draft(p: { allowedImages: string[]; forbidPrivileged?: boolean }): Draft {
+  return { text: p.allowedImages.join("\n"), forbidPrivileged: !!p.forbidPrivileged };
+}
+
+function body(d: Draft) {
+  return { allowedImages: parsePatterns(d.text), forbidPrivileged: d.forbidPrivileged };
+}
+
 /**
- * Registry access policies (#95, ADR-0077): the images that may be deployed, for every
- * environment and per environment. Checked before pulling images and creating containers or
- * stacks, automatic deploys included.
+ * Deploy policies, for every environment and per environment: the images that may be deployed
+ * (#95, ADR-0077) and whether options that give power over the host are refused altogether
+ * (#81, ADR-0078). Checked before pulling images and creating containers or stacks, automatic
+ * deploys included.
  */
 export function DeployPolicySettingsCard() {
   const queryClient = useQueryClient();
@@ -39,27 +56,26 @@ export function DeployPolicySettingsCard() {
     queryFn: () => unwrap(api.GET("/api/v1/deploy-policy")),
   });
   const envs = useQuery(environmentsQuery);
-  const [global, setGlobal] = useState<string>();
-  const [editing, setEditing] = useState<{ env: string | null; text: string }>();
+  const [global, setGlobal] = useState<Draft>();
+  const [editing, setEditing] = useState<Draft & { env: string | null }>();
   if (global === undefined && policy.data) {
-    setGlobal(policy.data.global.allowedImages.join("\n"));
+    setGlobal(draft(policy.data.global));
   }
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: policyKey });
   const saveGlobal = useMutation({
-    mutationFn: (allowedImages: string[]) =>
-      unwrap(api.PUT("/api/v1/deploy-policy", { body: { allowedImages } })),
+    mutationFn: (d: Draft) => unwrap(api.PUT("/api/v1/deploy-policy", { body: body(d) })),
     onSuccess: (g) => {
-      setGlobal(g.allowedImages.join("\n"));
+      setGlobal(draft(g));
       invalidate();
-      notifications.show({ color: "teal", message: "Allowed images saved" });
+      notifications.show({ color: "teal", message: "Deploy policy saved" });
     },
   });
   const saveEnv = useMutation({
-    mutationFn: ({ env, allowedImages }: { env: string; allowedImages: string[] }) =>
+    mutationFn: ({ env, ...d }: Draft & { env: string }) =>
       unwrap(
         api.PUT("/api/v1/deploy-policy/environments/{env}", {
           params: { path: { env } },
-          body: { allowedImages },
+          body: body(d),
         }),
       ),
     onSuccess: () => {
@@ -81,32 +97,45 @@ export function DeployPolicySettingsCard() {
     .map((e) => ({ value: e.id, label: e.name }));
 
   return (
-    <Paper withBorder p="md" component="section" aria-label="Allowed images">
+    <Paper withBorder p="md" component="section" aria-label="Deploy policy">
       <Stack>
-        <Title order={4}>Allowed images</Title>
+        <Title order={4}>Deploy policy</Title>
         <Text size="sm" c="dimmed">
-          Images from other sources cannot be pulled or deployed, by people or by automatic deploys
-          and updates; what already runs is left alone. One entry per line: a registry (
-          <Code>ghcr.io</Code>), a namespace (<Code>ghcr.io/acme</Code>) or a repository (
-          <Code>nginx</Code>, <Code>registry.example.com:5000/app</Code>), each with everything
-          below it; <Code>*</Code> matches within a segment. Empty: every image.
+          <strong>Allowed images:</strong> images from other sources cannot be pulled or deployed,
+          by people or by automatic deploys and updates; what already runs is left alone. One entry
+          per line: a registry (<Code>ghcr.io</Code>), a namespace (<Code>ghcr.io/acme</Code>) or a
+          repository (<Code>nginx</Code>, <Code>registry.example.com:5000/app</Code>), each with
+          everything below it; <Code>*</Code> matches within a segment. Empty: every image.
+        </Text>
+        <Text size="sm" c="dimmed">
+          <strong>Host options:</strong> privileged mode, the host&apos;s network, PID or IPC,
+          dangerous capabilities, devices and bind mounts of system paths need the{" "}
+          <Code>containers:privileged</Code> permission; automatic deploys may only keep such
+          options that already run. They can also be refused altogether.
         </Text>
         {policy.isError && <Alert color="red">{policy.error.message}</Alert>}
         {global !== undefined && (
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
-              saveGlobal.mutate(parsePatterns(global));
+              saveGlobal.mutate(global);
             }}
           >
             <Stack gap="xs">
               <Textarea
-                label="Every environment"
+                label="Allowed images on every environment"
                 placeholder={"(any image)\ndocker.io/library\nghcr.io/acme"}
                 autosize
                 minRows={3}
-                value={global}
-                onChange={(e) => setGlobal(e.currentTarget.value)}
+                value={global.text}
+                onChange={(e) => setGlobal({ ...global, text: e.currentTarget.value })}
+              />
+              <Checkbox
+                label="Refuse options that give power over the host on every environment"
+                checked={global.forbidPrivileged}
+                onChange={(e) =>
+                  setGlobal({ ...global, forbidPrivileged: e.currentTarget.checked })
+                }
               />
               {saveGlobal.isError && <Alert color="red">{saveGlobal.error.message}</Alert>}
               <Group justify="flex-end">
@@ -118,11 +147,12 @@ export function DeployPolicySettingsCard() {
           </form>
         )}
         {policy.data && policy.data.environments.length > 0 && (
-          <Table verticalSpacing={4} aria-label="Environments with their own allowed images">
+          <Table verticalSpacing={4} aria-label="Environments with their own policy">
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Environment</Table.Th>
                 <Table.Th>Allowed images</Table.Th>
+                <Table.Th>Host options</Table.Th>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -140,23 +170,32 @@ export function DeployPolicySettingsCard() {
                     )}
                   </Table.Td>
                   <Table.Td>
+                    {e.forbidPrivileged ? (
+                      <Badge color="red" variant="light">
+                        refused
+                      </Badge>
+                    ) : (
+                      <Text size="sm" c="dimmed">
+                        with the permission
+                      </Text>
+                    )}
+                  </Table.Td>
+                  <Table.Td>
                     <Group gap={4} justify="flex-end" wrap="nowrap">
                       <Tooltip label="Edit">
                         <ActionIcon
                           variant="subtle"
-                          aria-label={`Edit the allowed images of ${e.environment}`}
-                          onClick={() =>
-                            setEditing({ env: e.environment, text: e.allowedImages.join("\n") })
-                          }
+                          aria-label={`Edit the policy of ${e.environment}`}
+                          onClick={() => setEditing({ env: e.environment, ...draft(e) })}
                         >
                           <IconPencil size={16} />
                         </ActionIcon>
                       </Tooltip>
-                      <Tooltip label="Use the global list">
+                      <Tooltip label="Use the policy of every environment">
                         <ActionIcon
                           variant="subtle"
                           color="red"
-                          aria-label={`Use the global list on ${e.environment}`}
+                          aria-label={`Use the global policy on ${e.environment}`}
                           loading={removeEnv.isPending && removeEnv.variables === e.environment}
                           onClick={() => removeEnv.mutate(e.environment)}
                         >
@@ -173,7 +212,10 @@ export function DeployPolicySettingsCard() {
         {removeEnv.isError && <Alert color="red">{removeEnv.error.message}</Alert>}
         {available.length > 0 && (
           <Group>
-            <Button variant="light" onClick={() => setEditing({ env: null, text: "" })}>
+            <Button
+              variant="light"
+              onClick={() => setEditing({ env: null, text: "", forbidPrivileged: false })}
+            >
               Set for one environment
             </Button>
           </Group>
@@ -182,14 +224,14 @@ export function DeployPolicySettingsCard() {
       <Modal
         opened={!!editing}
         onClose={() => setEditing(undefined)}
-        title="Allowed images of an environment"
+        title="Deploy policy of an environment"
       >
         {editing && (
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
               if (editing.env) {
-                saveEnv.mutate({ env: editing.env, allowedImages: parsePatterns(editing.text) });
+                saveEnv.mutate({ ...editing, env: editing.env });
               }
             }}
           >
@@ -207,11 +249,18 @@ export function DeployPolicySettingsCard() {
               )}
               <Textarea
                 label="Allowed images"
-                description="Replaces the global list on this environment. Empty: every image."
+                description="Replaces the list of every environment here. Empty: every image."
                 autosize
                 minRows={3}
                 value={editing.text}
                 onChange={(e) => setEditing({ ...editing, text: e.currentTarget.value })}
+              />
+              <Checkbox
+                label="Refuse options that give power over the host"
+                checked={editing.forbidPrivileged}
+                onChange={(e) =>
+                  setEditing({ ...editing, forbidPrivileged: e.currentTarget.checked })
+                }
               />
               {saveEnv.isError && <Alert color="red">{saveEnv.error.message}</Alert>}
               <Group justify="flex-end">

@@ -13,6 +13,11 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   repositories that images may come from, for every environment, with an own list per
   environment. Pulls, new and recreated containers and stack deploys of other images are
   refused, automatic deploys and updates on agents included; running containers are left alone.
+- Options that give power over the host (#81, ADR-0078): privileged mode, host network, PID or
+  IPC, dangerous capabilities, devices, bind mounts of system paths and unconfined AppArmor or
+  seccomp need the new `containers:privileged` permission (admin and editor roles). Automatic
+  deploys and callers without it may only keep such options that already run. The *Deploy
+  policy* card under Server settings can refuse them altogether, per environment too.
 
 ## [0.5.0-rc.1] - 2026-12-16
 

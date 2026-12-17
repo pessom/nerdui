@@ -222,3 +222,26 @@ func TestOnFinish(t *testing.T) {
 		t.Fatal("OnFinish not called")
 	}
 }
+
+// TestJobValues: a job sees the values of Spec.Values but is not canceled with it.
+func TestJobValues(t *testing.T) {
+	m := NewManager()
+	defer m.Close()
+	type key struct{}
+	req, cancel := context.WithCancel(context.WithValue(context.Background(), key{}, "caller"))
+	cancel()
+	got := make(chan string, 1)
+	if _, err := m.Start(Spec{Kind: "t", Values: req}, func(ctx context.Context, _ *Output) error {
+		v, _ := ctx.Value(key{}).(string)
+		if ctx.Err() != nil {
+			v = "canceled"
+		}
+		got <- v
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if v := <-got; v != "caller" {
+		t.Fatalf("value = %q", v)
+	}
+}

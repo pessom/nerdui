@@ -16,6 +16,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -36,6 +37,7 @@ import (
 	"github.com/pessom/nerdui/internal/hostmetrics"
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/notify"
+	"github.com/pessom/nerdui/internal/privileged"
 	"github.com/pessom/nerdui/internal/proxy"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/scans"
@@ -175,12 +177,14 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	stackVars := &variables.Service{Store: st.Write(), Box: box}
 	// What may be deployed (ADR-0077): an agent checks the policy the server handed it.
 	policies := &deploypolicy.Service{Store: st.Write(), Agent: agentMode}
+	// Bind mounts of nerdui's and containerd's data are dangerous too (#81).
+	hostPaths := privileged.Checker{Paths: append(slices.Clone(privileged.SystemPaths), absPath(cfg.DataDir), ncfg.DataRoot)}
 	var local *environment.Environment
 	rt := runtime.New(cfg.ContainerdAddress, cfg.Namespace,
 		runtime.WithNerdctl(cfg.NerdctlPath, cfg.SkipNerdctlVersionCheck),
 		runtime.WithNerdctlConfig(ncfg),
 		runtime.WithComposeVars(stackVars.Values),
-		runtime.WithGuard(policies.Guard(func() string { return local.ID })))
+		runtime.WithGuard(policies.Guard(func() string { return local.ID }, hostPaths)))
 	local = environment.Local(rt, cfg.Namespace)
 	if agentMode {
 		// The agent serves its host as the environment it was enrolled as, so jobs, events and
@@ -562,4 +566,12 @@ func listen(ctx context.Context, addr string) (net.Listener, error) {
 	default:
 		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
+}
+
+// absPath returns p as an absolute path; p itself when that fails.
+func absPath(p string) string {
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
 }

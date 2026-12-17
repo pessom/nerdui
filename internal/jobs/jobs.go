@@ -50,6 +50,30 @@ type Spec struct {
 	Action string
 	// User started the job.
 	User string
+	// Values, when set, lends the job the values of this context (not its cancellation), e.g.
+	// the permissions of the request that started it (ADR-0078).
+	Values context.Context
+}
+
+// valuesContext is a job's context that also answers the values of another.
+type valuesContext struct {
+	context.Context
+	values context.Context
+}
+
+// jobContext is ctx, answering the values of values too when it is set.
+func jobContext(ctx, values context.Context) context.Context {
+	if values == nil {
+		return ctx
+	}
+	return valuesContext{Context: ctx, values: values}
+}
+
+func (c valuesContext) Value(key any) any {
+	if v := c.values.Value(key); v != nil {
+		return v
+	}
+	return c.Context.Value(key)
 }
 
 // Job is a snapshot of a job. Keep in sync with api/openapi.yaml.
@@ -156,8 +180,9 @@ func (m *Manager) Start(spec Spec, fn Func) (Job, error) {
 	if spec.Resource != "" {
 		m.locks[spec.Resource] = e.job.ID
 	}
+	run := jobContext(ctx, spec.Values)
 	m.wg.Go(func() {
-		err := runSafely(ctx, fn, e.out)
+		err := runSafely(run, fn, e.out)
 		m.finish(ctx, e, err)
 		cancel()
 	})

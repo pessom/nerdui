@@ -4,6 +4,7 @@
 package authz
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -29,6 +30,9 @@ type Guard struct {
 	Auditor Auditor
 	// wrap runs around protected handlers after authorization (see Wrapped).
 	wrap func(http.Handler) http.Handler
+	// Grants, when set, returns the context authorized requests continue with, e.g. marked
+	// with permissions checked deeper down (containers:privileged, ADR-0078).
+	Grants func(r *http.Request) context.Context
 }
 
 // Wrapped returns a copy of g whose protected handlers run through wrap once the request is
@@ -170,6 +174,9 @@ func (p *Protected) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		return
+	}
+	if p.guard.Grants != nil {
+		r = r.WithContext(p.guard.Grants(r))
 	}
 	if p.guard.Auditor == nil || !audited(r, p.Action) {
 		p.next.ServeHTTP(w, r)

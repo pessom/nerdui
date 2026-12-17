@@ -19,6 +19,7 @@ import (
 
 	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/auth"
+	"github.com/pessom/nerdui/internal/deploypolicy"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/stacks"
@@ -55,6 +56,8 @@ type recordCompose struct {
 	ops []string
 	// fail makes up fail with this error.
 	fail string
+	// privileged records, per run, whether the caller had containers:privileged (ADR-0078).
+	privileged []bool
 }
 
 func (c *recordCompose) Validate(_ context.Context, _, _, _ string, compose, _ []byte) ([]string, error) {
@@ -68,10 +71,11 @@ func (c *recordCompose) Services(context.Context, string, string, string, string
 	return []string{"web"}, nil
 }
 
-func (c *recordCompose) Run(_ context.Context, ns, project, _, op string, _ runtime.ComposeOptions, out io.Writer) error {
+func (c *recordCompose) Run(ctx context.Context, ns, project, _, op string, _ runtime.ComposeOptions, out io.Writer) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ops = append(c.ops, ns+"/"+project+":"+op)
+	c.privileged = append(c.privileged, deploypolicy.Privileged(ctx))
 	if op == runtime.ComposeUp && c.fail != "" {
 		return fmt.Errorf("%s", c.fail)
 	}

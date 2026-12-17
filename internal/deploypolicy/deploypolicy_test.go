@@ -12,6 +12,7 @@ import (
 	"github.com/containerd/errdefs"
 
 	"github.com/pessom/nerdui/internal/imagepolicy"
+	"github.com/pessom/nerdui/internal/privileged"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/store"
 )
@@ -55,7 +56,7 @@ func TestEffective(t *testing.T) {
 		t.Fatalf("dev follows the global policy again: %+v", e)
 	}
 
-	guard := s.Guard(func() string { return "local" })
+	guard := s.Guard(func() string { return "local" }, privileged.Checker{Paths: privileged.SystemPaths})
 	if err := guard(ctx, runtime.Deployment{Images: []string{"nginx:1.27", "ghcr.io/acme/app"}}); err != nil {
 		t.Fatal(err)
 	}

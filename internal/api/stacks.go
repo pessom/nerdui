@@ -242,7 +242,8 @@ func (h *Handler) deleteStack(w http.ResponseWriter, r *http.Request) {
 	}
 	compose := env.Runtime.Compose()
 	job, err := h.Jobs.Start(jobs.Spec{
-		Kind: "stack.delete", Title: title, Environment: env.ID, Namespace: ns,
+		Values: r.Context(),
+		Kind:   "stack.delete", Title: title, Environment: env.ID, Namespace: ns,
 		Resource: fmt.Sprintf("env/%s/ns/%s/stack/%s", env.ID, ns, name),
 		Action:   string(authz.StacksWrite), User: user,
 	}, func(ctx context.Context, out *jobs.Output) error {
@@ -341,7 +342,8 @@ func (h *Handler) stackOperation(w http.ResponseWriter, r *http.Request) {
 	}
 	rt, compose, dir, opts := env.Runtime, env.Runtime.Compose(), def.Dir, req.ComposeOptions
 	job, err := h.Jobs.Start(jobs.Spec{
-		Kind: "stack." + op, Title: title + " stack " + name, Environment: env.ID, Namespace: ns,
+		Values: r.Context(),
+		Kind:   "stack." + op, Title: title + " stack " + name, Environment: env.ID, Namespace: ns,
 		Resource: fmt.Sprintf("env/%s/ns/%s/stack/%s", env.ID, ns, name),
 		Action:   string(authz.StacksDeploy), User: user,
 	}, func(ctx context.Context, out *jobs.Output) error {

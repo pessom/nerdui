@@ -5546,10 +5546,17 @@ export interface components {
              *     (`nginx`, `acme/app`). No tags or digests. Empty allows every image.
              */
             allowedImages: string[];
+            /**
+             * @description Refuse options that give power over the host (privileged mode, host network, PID
+             *     or IPC, dangerous capabilities, devices, bind mounts of system paths, unconfined
+             *     AppArmor or seccomp), even to callers with `containers:privileged` (#81, ADR-0078).
+             */
+            forbidPrivileged?: boolean;
         };
         EnvironmentDeployPolicy: {
             environment: string;
             allowedImages: string[];
+            forbidPrivileged?: boolean;
         };
         DeployPolicy: {
             global: components["schemas"]["DeployPolicyGlobal"];
@@ -5557,6 +5564,7 @@ export interface components {
         };
         DeployPolicyEffective: {
             allowedImages: string[];
+            forbidPrivileged: boolean;
             /** @description The environment has its own policy */
             overridden: boolean;
         };
@@ -6502,7 +6510,7 @@ export interface components {
          * @description An authorization action (ADR-0009)
          * @enum {string}
          */
-        Permission: "jobs:read" | "containers:read" | "containers:operate" | "containers:write" | "containers:exec" | "images:read" | "images:write" | "volumes:read" | "volumes:write" | "networks:read" | "networks:write" | "stacks:read" | "stacks:write" | "stacks:deploy" | "namespaces:read" | "namespaces:write" | "system:read" | "system:prune" | "registries:read" | "registries:write" | "users:read" | "users:write" | "settings:read" | "settings:write" | "audit:read" | "environments:write" | "host:exec";
+        Permission: "jobs:read" | "containers:read" | "containers:operate" | "containers:write" | "containers:exec" | "containers:privileged" | "images:read" | "images:write" | "volumes:read" | "volumes:write" | "networks:read" | "networks:write" | "stacks:read" | "stacks:write" | "stacks:deploy" | "namespaces:read" | "namespaces:write" | "system:read" | "system:prune" | "registries:read" | "registries:write" | "users:read" | "users:write" | "settings:read" | "settings:write" | "audit:read" | "environments:write" | "host:exec";
         GitCommit: {
             hash: string;
             /** @description First line of the commit message */

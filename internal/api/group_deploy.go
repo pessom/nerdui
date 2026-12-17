@@ -108,7 +108,8 @@ func (h *Handler) deployGroup(g *authz.Guard) http.HandlerFunc {
 		s, _ := auth.SubjectFromRequest(r)
 		d := &groupDeploy{groupOp: newGroupOp(h, r, req.Parallel, req.Retries), req: req}
 		job, err := h.Jobs.Start(jobs.Spec{
-			Kind: "group.deploy", Title: fmt.Sprintf("Deploy stack %s to group %s", req.Stack, group.Name),
+			Values: r.Context(),
+			Kind:   "group.deploy", Title: fmt.Sprintf("Deploy stack %s to group %s", req.Stack, group.Name),
 			Resource: fmt.Sprintf("group/%d/stack/%s", group.ID, req.Stack),
 			Action:   string(authz.StacksDeploy), User: s.Username,
 		}, func(ctx context.Context, out *jobs.Output) error {

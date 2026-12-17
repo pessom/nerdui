@@ -249,7 +249,7 @@ func (cc clientCompose) Run(ctx context.Context, namespace, project, dir, op str
 	if err != nil {
 		return err
 	}
-	if err := cc.checkCompose(ctx, project, dir, op, opts, vars); err != nil {
+	if err := cc.checkCompose(ctx, namespace, project, dir, op, opts, vars); err != nil {
 		return err
 	}
 	cmd := exec.CommandContext(ctx, bin, argv...) //nolint:gosec // G204: validated arguments, no shell (ADR-0026)

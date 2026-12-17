@@ -245,9 +245,9 @@ database with the key in `<data-dir>/secret.key`, created at the first start
 variables cannot be read and stacks that use them do not deploy. Backups of nerdui include it.
 `--secret-key-file` (`NERDUI_SECRET_KEY_FILE`) keeps the key elsewhere, e.g. on another disk.
 
-## Allowed images
+## Deploy policy: allowed images
 
-Under **Server settings → Allowed images** an administrator can limit where images may come
+Under **Server settings → Deploy policy** an administrator can limit where images may come
 from (ADR-0077): one entry per line, a registry (`ghcr.io`), a namespace (`ghcr.io/acme`) or a
 repository (`nginx`, `registry.example.com:5000/app`), each with everything below it; `*`
 matches within a path segment. An environment can have its own list instead of the global one,
@@ -261,6 +261,17 @@ they connect and whenever it changes.
 
 Not covered: base images of image builds, images loaded from an archive, and `nerdctl` used
 directly on the host.
+
+### Options that give power over the host
+
+Privileged mode, the host's network, PID or IPC, capabilities such as `SYS_ADMIN`, devices,
+bind mounts of `/` or system paths (`/etc`, `/run`, containerd's and nerdui's data) and
+unconfined AppArmor or seccomp make a container root on its host. Deploying them needs the
+`containers:privileged` permission (ADR-0078), which the admin and editor roles have; custom
+roles and API keys need it ticked. Without it — operators, webhooks, Git auto-deploys, image
+updates — a deployment may only keep such options that already run: a stack whose new commit
+adds `privileged: true` waits until someone with the permission deploys it. Under **Deploy
+policy** these options can also be refused altogether, for every environment or one.
 
 ## Metrics history (Prometheus, optional)
 

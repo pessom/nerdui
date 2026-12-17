@@ -80,7 +80,8 @@ func (h *Handler) serviceOperation(w http.ResponseWriter, r *http.Request) {
 	}
 	user := principalName(r)
 	job, err := h.Jobs.Start(jobs.Spec{
-		Kind: "stack.service-" + op, Title: title + " service " + service + " of stack " + name,
+		Values: r.Context(),
+		Kind:   "stack.service-" + op, Title: title + " service " + service + " of stack " + name,
 		Environment: env.ID, Namespace: ns,
 		Resource: fmt.Sprintf("env/%s/ns/%s/stack/%s", env.ID, ns, name),
 		Action:   string(authz.StacksDeploy), User: user,
