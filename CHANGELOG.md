@@ -7,6 +7,18 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.6.0-rc.1] - 2026-12-18
+
+First release candidate of 0.6, for security; it includes everything of 0.5.0-rc.1, which is not
+released as 0.5.0 separately. Highlights:
+
+- allowed images: registries and repositories that deploys may pull from;
+- options that give power over the host need their own permission and can be refused per
+  environment;
+- secrets from HashiCorp Vault / OpenBao and Bitwarden Secrets Manager in stack variables.
+
+Upgrading from 0.3.x: read the upgrade notes of 0.5.0-rc.1 and 0.4.0-rc.1 below too.
+
 ### Added
 
 - External secret stores (#36, ADR-0079): HashiCorp Vault / OpenBao and Bitwarden Secrets
@@ -978,7 +990,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.5.0-rc.1...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.6.0-rc.1...HEAD
+[0.6.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.5.0-rc.1...v0.6.0-rc.1
 [0.5.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.4.0-rc.1...v0.5.0-rc.1
 [0.4.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.3.0...v0.4.0-rc.1
 [0.3.0]: https://github.com/pessom/nerdui/compare/v0.3.0-rc.1...v0.3.0
