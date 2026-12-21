@@ -785,6 +785,136 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/device:
+    post:
+      tags: [auth]
+      operationId: startDeviceSignIn
+      summary: Start a device sign-in of a command-line client
+      description: |
+        Like the OAuth 2.0 device authorization grant (RFC 8628) (#88, ADR-0080). The client
+        shows `userCode` and opens `verificationPath` (relative to nerdui's root) in a browser,
+        where a signed-in user approves it, then polls `POST /auth/device/token` every
+        `interval` seconds. Codes expire after `expiresIn` seconds. At most 5 pending sign-ins
+        per client address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client]
+              additionalProperties: false
+              properties:
+                client: { type: string, maxLength: 64, examples: ["nerduictl"] }
+                host: { type: string, maxLength: 64, description: The client's host name, shown to the user }
+      responses:
+        "200":
+          description: Codes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceCodes" }
+        "400": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/device/token:
+    post:
+      tags: [auth]
+      operationId: pollDeviceSignIn
+      summary: Poll a device sign-in for its API key
+      description: |
+        Returns the new API key once the user approved, only once. Until then 400 with the
+        error code `authorization_pending`, `slow_down` (poll less often), `expired_token` or
+        `access_denied`, as in RFC 8628.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceCode]
+              additionalProperties: false
+              properties:
+                deviceCode: { type: string }
+      responses:
+        "200":
+          description: Approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key]
+                properties:
+                  key: { type: string, description: The new API key }
+        "400": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/device/{code}:
+    parameters:
+      - $ref: "#/components/parameters/DeviceUserCode"
+    get:
+      tags: [auth]
+      operationId: getDeviceSignIn
+      summary: A pending device sign-in, for its approval page
+      description: Requires a password session (not an API key) (#88).
+      responses:
+        "200":
+          description: The sign-in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceRequest" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/device/{code}/approve:
+    parameters:
+      - $ref: "#/components/parameters/DeviceUserCode"
+    post:
+      tags: [auth]
+      operationId: approveDeviceSignIn
+      summary: Approve a device sign-in with a new API key of the caller
+      description: |
+        Requires a password session (#88). Creates an API key named `<client> on <host>` with
+        the given access, as `POST /auth/api-keys` does; the client receives it with its next
+        poll.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                readOnly: { type: boolean }
+                expiresAt: { type: string, format: date-time }
+                permissions:
+                  type: array
+                  minItems: 1
+                  items: { $ref: "#/components/schemas/Permission" }
+      responses:
+        "201":
+          description: Approved; the key without its secret
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/APIKey" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/device/{code}/deny:
+    parameters:
+      - $ref: "#/components/parameters/DeviceUserCode"
+    post:
+      tags: [auth]
+      operationId: denyDeviceSignIn
+      summary: Refuse a device sign-in
+      description: Requires a password session (#88).
+      responses:
+        "204": { description: Refused }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/users/{id}/api-keys:
     parameters:
       - $ref: "#/components/parameters/UserId"
@@ -6175,6 +6305,12 @@ components:
         Server-side session (ADR-0005). Unsafe requests (POST, PUT, PATCH, DELETE) must also
         send the session's CSRF token in the X-CSRF-Token header.
   parameters:
+    DeviceUserCode:
+      name: code
+      in: path
+      required: true
+      schema: { type: string, examples: ["BCDF-GHJK"] }
+      description: User code of a device sign-in, in any case, with or without the dash
     VariableName:
       name: var
       in: path
@@ -7831,6 +7967,25 @@ components:
           type: object
           additionalProperties: { type: array, items: { type: string } }
           description: Hidden columns per table
+    DeviceCodes:
+      type: object
+      required: [deviceCode, userCode, verificationPath, expiresIn, interval]
+      properties:
+        deviceCode: { type: string, description: Secret of the client for polling }
+        userCode: { type: string, examples: ["BCDF-GHJK"] }
+        verificationPath: { type: string, examples: ["device?code=BCDF-GHJK"] }
+        expiresIn: { type: integer, description: Seconds }
+        interval: { type: integer, description: Seconds between polls }
+    DeviceRequest:
+      type: object
+      required: [userCode, client, createdAt, expiresAt]
+      properties:
+        userCode: { type: string }
+        client: { type: string }
+        host: { type: string }
+        clientIp: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
     APIKey:
       type: object
       required: [id, name, prefix, readOnly, createdAt]

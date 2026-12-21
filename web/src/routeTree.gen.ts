@@ -18,6 +18,7 @@ import { Route as SetupMfaRouteImport } from './routes/setup-mfa'
 import { Route as AppApiDocsRouteImport } from './routes/_app/api-docs'
 import { Route as AppApiKeysRouteImport } from './routes/_app/api-keys'
 import { Route as AppAuditRouteImport } from './routes/_app/audit'
+import { Route as AppDeviceRouteImport } from './routes/_app/device'
 import { Route as AppEnvironmentsRouteImport } from './routes/_app/environments'
 import { Route as AppSchedulesRouteImport } from './routes/_app/schedules'
 import { Route as AppSecurityRouteImport } from './routes/_app/security'
@@ -84,6 +85,11 @@ const AppApiKeysRoute = AppApiKeysRouteImport.update({
 const AppAuditRoute = AppAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDeviceRoute = AppDeviceRouteImport.update({
+  id: '/device',
+  path: '/device',
   getParentRoute: () => AppRoute,
 } as any)
 const AppEnvironmentsRoute = AppEnvironmentsRouteImport.update({
@@ -212,6 +218,7 @@ export interface FileRoutesByFullPath {
   '/api-docs': typeof AppApiDocsRoute
   '/api-keys': typeof AppApiKeysRoute
   '/audit': typeof AppAuditRoute
+  '/device': typeof AppDeviceRoute
   '/environments': typeof AppEnvironmentsRoute
   '/schedules': typeof AppSchedulesRoute
   '/security': typeof AppSecurityRoute
@@ -245,6 +252,7 @@ export interface FileRoutesByTo {
   '/api-docs': typeof AppApiDocsRoute
   '/api-keys': typeof AppApiKeysRoute
   '/audit': typeof AppAuditRoute
+  '/device': typeof AppDeviceRoute
   '/environments': typeof AppEnvironmentsRoute
   '/schedules': typeof AppSchedulesRoute
   '/security': typeof AppSecurityRoute
@@ -279,6 +287,7 @@ export interface FileRoutesById {
   '/_app/api-docs': typeof AppApiDocsRoute
   '/_app/api-keys': typeof AppApiKeysRoute
   '/_app/audit': typeof AppAuditRoute
+  '/_app/device': typeof AppDeviceRoute
   '/_app/environments': typeof AppEnvironmentsRoute
   '/_app/schedules': typeof AppSchedulesRoute
   '/_app/security': typeof AppSecurityRoute
@@ -314,6 +323,7 @@ export interface FileRouteTypes {
     | '/api-docs'
     | '/api-keys'
     | '/audit'
+    | '/device'
     | '/environments'
     | '/schedules'
     | '/security'
@@ -347,6 +357,7 @@ export interface FileRouteTypes {
     | '/api-docs'
     | '/api-keys'
     | '/audit'
+    | '/device'
     | '/environments'
     | '/schedules'
     | '/security'
@@ -380,6 +391,7 @@ export interface FileRouteTypes {
     | '/_app/api-docs'
     | '/_app/api-keys'
     | '/_app/audit'
+    | '/_app/device'
     | '/_app/environments'
     | '/_app/schedules'
     | '/_app/security'
@@ -477,6 +489,13 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/audit'
       preLoaderRoute: typeof AppAuditRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/device': {
+      id: '/_app/device'
+      path: '/device'
+      fullPath: '/device'
+      preLoaderRoute: typeof AppDeviceRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/environments': {
@@ -691,6 +710,7 @@ interface AppRouteChildren {
   AppApiDocsRoute: typeof AppApiDocsRoute
   AppApiKeysRoute: typeof AppApiKeysRoute
   AppAuditRoute: typeof AppAuditRoute
+  AppDeviceRoute: typeof AppDeviceRoute
   AppEnvironmentsRoute: typeof AppEnvironmentsRoute
   AppSchedulesRoute: typeof AppSchedulesRoute
   AppSecurityRoute: typeof AppSecurityRoute
@@ -703,6 +723,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppApiDocsRoute: AppApiDocsRoute,
   AppApiKeysRoute: AppApiKeysRoute,
   AppAuditRoute: AppAuditRoute,
+  AppDeviceRoute: AppDeviceRoute,
   AppEnvironmentsRoute: AppEnvironmentsRoute,
   AppSchedulesRoute: AppSchedulesRoute,
   AppSecurityRoute: AppSecurityRoute,

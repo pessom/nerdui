@@ -137,6 +137,9 @@ type Service struct {
 	mfa        mfaState
 	challenges challenges
 
+	// Device sign-in of command-line clients (#88).
+	devices devices
+
 	// Single sign-on (#76).
 	oidc oidcState
 

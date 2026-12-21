@@ -113,6 +113,10 @@ func (h *Handler) streamJob(g *authz.Guard) http.HandlerFunc {
 		if !conn.SendDataWait(JobFrame{Job: &job, Output: output, Reset: true}) {
 			return
 		}
+		if updates == nil { // already finished: nothing follows
+			conn.End()
+			return
+		}
 		for {
 			select {
 			case u, open := <-updates:

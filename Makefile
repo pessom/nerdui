@@ -98,6 +98,10 @@ build: web build-go ## Build frontend and nerdui binary for the host platform
 build-go: ## Build only the Go binary (reuses existing web/dist)
 	$(GO_BUILD) -o $(BIN_DIR)/$(BINARY) ./cmd/nerdui
 
+.PHONY: build-cli
+build-cli: ## Build the nerduictl command-line client (GOOS/GOARCH: any platform)
+	$(GO_BUILD) -o $(BIN_DIR)/nerduictl$(if $(filter windows,$(GOOS)),.exe) ./cmd/nerduictl
+
 .PHONY: build-linux
 build-linux: web ## Build Linux binary (GOARCH=amd64|arm64, default: host arch)
 	GOOS=linux GOARCH=$(GOARCH) $(GO_BUILD) -o $(BIN_DIR)/$(BINARY)-linux-$(GOARCH) ./cmd/nerdui
