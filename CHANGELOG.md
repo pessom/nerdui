@@ -7,6 +7,20 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Added
+
+- Command-line client `nerduictl` (#88, ADR-0080) for Linux, macOS and Windows: sign in through
+  the browser (or with an API key), then list environments, containers, stacks, images and jobs,
+  follow logs, open a terminal in a container, deploy a stack from a compose file and run stack
+  operations and pulls with their output; `nerduictl api` calls any endpoint. See
+  [docs/cli.md](docs/cli.md). Releases ship it for every platform.
+- Device sign-in (#88): a page *Sign in a device* approves a client's code and gives it an API key
+  with the chosen access.
+
+### Fixed
+
+- The job stream of a job that had already finished did not end until the client closed it.
+
 ## [0.6.0-rc.1] - 2026-12-18
 
 First release candidate of 0.6, for security; it includes everything of 0.5.0-rc.1, which is not

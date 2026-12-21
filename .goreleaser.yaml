@@ -35,6 +35,16 @@ builds:
     goarch: [amd64, arm64]
     flags: [-trimpath, -modfile=go.nerdctl-2.3.mod]
     ldflags: *ldflags
+  # The command-line client (#88, ADR-0080): only the HTTP API, no container runtime.
+  - id: nerduictl
+    main: ./cmd/nerduictl
+    binary: nerduictl
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: *ldflags
 
 archives:
   - id: nerdctl2.4
@@ -53,6 +63,18 @@ archives:
     formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_nerdctl2.3_{{ .Os }}_{{ .Arch }}"
     files: *archive_files
+  - id: nerduictl
+    ids: [nerduictl]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "nerduictl_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - NOTICE
+      - README.md
+      - third_party/**/*
 
 checksum:
   name_template: checksums.txt

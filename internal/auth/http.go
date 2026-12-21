@@ -184,6 +184,7 @@ func (s *Service) Routes(r chi.Router, g *authz.Guard) {
 	r.Method(http.MethodPost, "/auth/login/mfa", authz.Public(s.handleLoginMFA))
 	s.passkeyPublicRoutes(r)
 	s.oidcPublicRoutes(r)
+	s.devicePublicRoutes(r)
 	r.Group(func(r chi.Router) {
 		r.Use(s.RequireSession, CSRF)
 		r.Method(http.MethodGet, "/auth/me", g.Protect(authz.SessionSelf, s.handleMe))
@@ -201,6 +202,7 @@ func (s *Service) Routes(r chi.Router, g *authz.Guard) {
 			s.userRoutes(r, g)
 			s.roleRoutes(r, g)
 			s.apiKeyRoutes(r, g)
+			s.deviceSessionRoutes(r, g)
 			s.preferenceRoutes(r, g)
 		})
 	})

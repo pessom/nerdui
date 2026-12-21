@@ -125,6 +125,25 @@ func TestPullJob(t *testing.T) {
 	if final == nil || final["status"] != "succeeded" {
 		t.Errorf("final job %v", final)
 	}
+	// A finished job's stream sends its final state and ends.
+	c2, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(base, "http")+"/jobs/"+id+"/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c2.CloseNow() }()
+	var types []string
+	for range 2 {
+		_, b, err := c2.Read(ctx)
+		if err != nil {
+			t.Fatalf("read finished stream: %v", err)
+		}
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		types = append(types, m["type"].(string))
+	}
+	if strings.Join(types, " ") != "data end" {
+		t.Errorf("finished stream = %v", types)
+	}
 	if len(f.pulls) != 1 || f.pulls[0].ns != "k8s.io" || f.pulls[0].opts.Platform != "linux/arm64" {
 		t.Errorf("pulls %+v", f.pulls)
 	}

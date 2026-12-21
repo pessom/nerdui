@@ -25,10 +25,9 @@ import { useState, type FormEvent } from "react";
 import { api, unwrap, type components } from "../../api/client";
 import { PermissionPicker } from "../../components/PermissionPicker";
 import { Time } from "../../components/Time";
+import { keyOptions, type Access, type Permission } from "./keyOptions";
 
 export type APIKey = components["schemas"]["APIKey"];
-type Permission = components["schemas"]["Permission"];
-type Access = "read" | "chosen" | "full";
 
 /** The access of a key in lists: read-only, full, or its permissions. */
 function accessBadge(k: APIKey) {
@@ -169,6 +168,56 @@ export function APIKeyTable({ keys, onRevoke }: { keys: APIKey[]; onRevoke: (k: 
 }
 
 /** Creates an API key for the signed-in user and shows it once (#87). */
+/** Access and expiry fields of a new key. */
+export function KeyAccessFields({
+  access,
+  onAccess,
+  permissions,
+  onPermissions,
+  expiry,
+  onExpiry,
+}: {
+  access: Access;
+  onAccess: (a: Access) => void;
+  permissions: Permission[];
+  onPermissions: (p: Permission[]) => void;
+  expiry: string;
+  onExpiry: (e: string) => void;
+}) {
+  return (
+    <>
+      <Radio.Group label="Access" value={access} onChange={(v) => onAccess(v as Access)}>
+        <Stack gap={6} mt={4}>
+          <Radio
+            value="read"
+            label="Read-only"
+            description="Only reads: lists, inspect, logs, stats. Recommended for monitoring."
+          />
+          <Radio
+            value="chosen"
+            label="Chosen permissions"
+            description="Only what you tick below, e.g. stacks:deploy for a CI pipeline."
+          />
+          <Radio value="full" label="Full access" description="Everything you can do." />
+        </Stack>
+      </Radio.Group>
+      {access === "chosen" && <PermissionPicker value={permissions} onChange={onPermissions} />}
+      <Select
+        label="Expires"
+        data={expiries}
+        value={expiry}
+        onChange={(v) => v && onExpiry(v)}
+        allowDeselect={false}
+      />
+      {access === "full" && (
+        <Alert color="orange">
+          A full key can do everything you can, including removing containers and volumes.
+        </Alert>
+      )}
+    </>
+  );
+}
+
 export function CreateAPIKeyModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
@@ -179,15 +228,7 @@ export function CreateAPIKeyModal({ opened, onClose }: { opened: boolean; onClos
     mutationFn: () =>
       unwrap(
         api.POST("/api/v1/auth/api-keys", {
-          body: {
-            name: name.trim(),
-            readOnly: access === "read",
-            permissions: access === "chosen" ? permissions : undefined,
-            expiresAt:
-              expiry === "never"
-                ? undefined
-                : new Date(Date.now() + Number(expiry) * 86_400_000).toISOString(),
-          },
+          body: { name: name.trim(), ...keyOptions(access, permissions, expiry) },
         }),
       ),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["api-keys"] }),
@@ -251,36 +292,14 @@ export function CreateAPIKeyModal({ opened, onClose }: { opened: boolean; onClos
               value={name}
               onChange={(e) => setName(e.currentTarget.value)}
             />
-            <Radio.Group label="Access" value={access} onChange={(v) => setAccess(v as Access)}>
-              <Stack gap={6} mt={4}>
-                <Radio
-                  value="read"
-                  label="Read-only"
-                  description="Only reads: lists, inspect, logs, stats. Recommended for monitoring."
-                />
-                <Radio
-                  value="chosen"
-                  label="Chosen permissions"
-                  description="Only what you tick below, e.g. stacks:deploy for a CI pipeline."
-                />
-                <Radio value="full" label="Full access" description="Everything you can do." />
-              </Stack>
-            </Radio.Group>
-            {access === "chosen" && (
-              <PermissionPicker value={permissions} onChange={setPermissions} />
-            )}
-            <Select
-              label="Expires"
-              data={expiries}
-              value={expiry}
-              onChange={(v) => v && setExpiry(v)}
-              allowDeselect={false}
+            <KeyAccessFields
+              access={access}
+              onAccess={setAccess}
+              permissions={permissions}
+              onPermissions={setPermissions}
+              expiry={expiry}
+              onExpiry={setExpiry}
             />
-            {access === "full" && (
-              <Alert color="orange">
-                A full key can do everything you can, including removing containers and volumes.
-              </Alert>
-            )}
             {create.isError && (
               <Alert color="red" title="Cannot create the key">
                 {create.error.message}

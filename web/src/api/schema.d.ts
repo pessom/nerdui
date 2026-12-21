@@ -654,6 +654,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a device sign-in of a command-line client
+         * @description Like the OAuth 2.0 device authorization grant (RFC 8628) (#88, ADR-0080). The client
+         *     shows `userCode` and opens `verificationPath` (relative to nerdui's root) in a browser,
+         *     where a signed-in user approves it, then polls `POST /auth/device/token` every
+         *     `interval` seconds. Codes expire after `expiresIn` seconds. At most 5 pending sign-ins
+         *     per client address.
+         */
+        post: operations["startDeviceSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/device/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Poll a device sign-in for its API key
+         * @description Returns the new API key once the user approved, only once. Until then 400 with the
+         *     error code `authorization_pending`, `slow_down` (poll less often), `expired_token` or
+         *     `access_denied`, as in RFC 8628.
+         */
+        post: operations["pollDeviceSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/device/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User code of a device sign-in, in any case, with or without the dash */
+                code: components["parameters"]["DeviceUserCode"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A pending device sign-in, for its approval page
+         * @description Requires a password session (not an API key) (#88).
+         */
+        get: operations["getDeviceSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/device/{code}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User code of a device sign-in, in any case, with or without the dash */
+                code: components["parameters"]["DeviceUserCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a device sign-in with a new API key of the caller
+         * @description Requires a password session (#88). Creates an API key named `<client> on <host>` with
+         *     the given access, as `POST /auth/api-keys` does; the client receives it with its next
+         *     poll.
+         */
+        post: operations["approveDeviceSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/device/{code}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User code of a device sign-in, in any case, with or without the dash */
+                code: components["parameters"]["DeviceUserCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refuse a device sign-in
+         * @description Requires a password session (#88).
+         */
+        post: operations["denyDeviceSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/api-keys": {
         parameters: {
             query?: never;
@@ -6622,6 +6739,28 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        DeviceCodes: {
+            /** @description Secret of the client for polling */
+            deviceCode: string;
+            /** @example BCDF-GHJK */
+            userCode: string;
+            /** @example device?code=BCDF-GHJK */
+            verificationPath: string;
+            /** @description Seconds */
+            expiresIn: number;
+            /** @description Seconds between polls */
+            interval: number;
+        };
+        DeviceRequest: {
+            userCode: string;
+            client: string;
+            host?: string;
+            clientIp?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         APIKey: {
             /** Format: int64 */
             id: number;
@@ -7199,6 +7338,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description User code of a device sign-in, in any case, with or without the dash */
+        DeviceUserCode: string;
         /** @description Variable name */
         VariableName: string;
         /** @description Job ID */
@@ -8211,6 +8352,156 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startDeviceSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example nerduictl */
+                    client: string;
+                    /** @description The client's host name */
+                    host?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceCodes"];
+                };
+            };
+            400: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    pollDeviceSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    deviceCode: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Approved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The new API key */
+                        key: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+        };
+    };
+    getDeviceSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User code of a device sign-in, in any case, with or without the dash */
+                code: components["parameters"]["DeviceUserCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    approveDeviceSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User code of a device sign-in, in any case, with or without the dash */
+                code: components["parameters"]["DeviceUserCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    readOnly?: boolean;
+                    /** Format: date-time */
+                    expiresAt?: string;
+                    permissions?: components["schemas"]["Permission"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Approved; the key without its secret */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIKey"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+        };
+    };
+    denyDeviceSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User code of a device sign-in, in any case, with or without the dash */
+                code: components["parameters"]["DeviceUserCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refused */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
