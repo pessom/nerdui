@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,11 +53,14 @@ const (
 	// KindStacksGitBackup commits the configuration of the stacks of every reachable
 	// environment, without secrets, to a Git repository (#41, ADR-0075). Server only.
 	KindStacksGitBackup = "stacks.git-backup"
+
+	// KindProcedureRun runs a procedure (#83, ADR-0081) as its owner; target is its ID.
+	KindProcedureRun = "procedure.run"
 )
 
 // Kinds lists every kind.
 var Kinds = []string{KindPrune, KindBackup, KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart, KindImageUpdates, KindVolumeBackup,
-	KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan, KindHostScript, KindStacksGitBackup}
+	KindStackStart, KindStackStop, KindContainerStart, KindContainerStop, KindImagesScan, KindHostScript, KindStacksGitBackup, KindProcedureRun}
 
 // Run statuses.
 const (
@@ -227,6 +231,8 @@ type Service struct {
 	RunScript   func(ctx context.Context, script string, out io.Writer) (int, error)
 	// PublishStacks commits the configuration of stacks to Git (#41); nil: not available.
 	PublishStacks func(ctx context.Context, o Options, now time.Time, out io.Writer) error
+	// RunProcedure starts a procedure's run as its owner (#83); nil: not available.
+	RunProcedure func(ctx context.Context, id int64, trigger string) (jobs.Job, error)
 	// AllowFileRepos accepts file:// repositories (tests).
 	AllowFileRepos bool
 	Logger         *slog.Logger
@@ -321,7 +327,7 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 		if _, ok := s.Environments.Get(in.Environment); !ok {
 			return "", bad("unknown environment %q", in.Environment)
 		}
-	case KindBackup, KindStacksGitBackup:
+	case KindBackup, KindStacksGitBackup, KindProcedureRun:
 		in.Environment, in.Namespace = "", ""
 	default:
 		return "", bad("kind must be one of %s", strings.Join(Kinds, ", "))
@@ -405,6 +411,14 @@ func (s *Service) validate(in *Input, stored string) (secret string, err error) 
 			return "", bad("invalid credential")
 		}
 		in.Options = Options{RepoURL: o.RepoURL, RepoBranch: o.RepoBranch, CredentialID: o.CredentialID, RepoPath: p}
+	case KindProcedureRun:
+		if s.RunProcedure == nil {
+			return "", bad("procedures are not available here")
+		}
+		if id, err := strconv.ParseInt(strings.TrimSpace(in.Target), 10, 64); err != nil || id <= 0 {
+			return "", bad("choose a procedure")
+		}
+		in.Target, in.Options = strings.TrimSpace(in.Target), Options{}
 	case KindBackup:
 		in.Target = ""
 		if o.Keep == 0 {

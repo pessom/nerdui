@@ -49,6 +49,7 @@ const kindLabels: Record<Kind, string> = {
   "job.failed": "Operation failed",
   "git.update": "New commit or update of a Git stack",
   "host.alert": "Host usage above a threshold, or back below it",
+  procedure: "Sent by a notify step of a procedure",
 };
 
 const typeLabels: Record<ChannelType, string> = {

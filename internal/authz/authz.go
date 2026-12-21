@@ -71,6 +71,12 @@ const (
 	// HostExec opens a root shell on a host (#67, ADR-0065): administration, never part of
 	// another built-in role, and only where the host turns it on (--enable-host-shell).
 	HostExec Action = "host:exec"
+
+	// Procedures are stored chains of operations (#83, ADR-0081). Running one needs, besides
+	// procedures:run, the permissions of its steps.
+	ProceduresRead  Action = "procedures:read"
+	ProceduresWrite Action = "procedures:write"
+	ProceduresRun   Action = "procedures:run"
 )
 
 var catalog = []Action{
@@ -83,6 +89,7 @@ var catalog = []Action{
 	SystemRead, SystemPrune,
 	RegistriesRead, RegistriesWrite, UsersRead, UsersWrite, SettingsRead, SettingsWrite, AuditRead,
 	EnvironmentsWrite, HostExec,
+	ProceduresRead, ProceduresWrite, ProceduresRun,
 }
 
 // All returns every known action.
@@ -125,7 +132,8 @@ func Builtin(role string) ([]Action, bool) {
 		keep = func(a Action) bool { return !adminArea(a) || a == SettingsRead }
 	case RoleOperator:
 		keep = func(a Action) bool {
-			return (a.Read() && !adminArea(a)) || a == ContainersOperate || a == ContainersExec || a == StacksDeploy
+			return (a.Read() && !adminArea(a)) || a == ContainersOperate || a == ContainersExec || a == StacksDeploy ||
+				a == ProceduresRun
 		}
 	case RoleViewer:
 		keep = func(a Action) bool { return a.Read() && !adminArea(a) }

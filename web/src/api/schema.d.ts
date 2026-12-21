@@ -771,6 +771,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/procedures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Procedures
+         * @description Requires `procedures:read` (#83, ADR-0081).
+         */
+        get: operations["listProcedures"];
+        put?: never;
+        /**
+         * Create a procedure
+         * @description Requires `procedures:write` and every permission the enabled steps need (403 naming the
+         *     missing ones): the caller becomes the owner, as whom schedules and webhooks run it.
+         */
+        post: operations["createProcedure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procedures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProcedureId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A procedure
+         * @description Requires `procedures:read`.
+         */
+        get: operations["getProcedure"];
+        /**
+         * Replace a procedure
+         * @description As creating; the caller becomes the owner.
+         */
+        put: operations["updateProcedure"];
+        post?: never;
+        /**
+         * Delete a procedure
+         * @description Requires `procedures:write`.
+         */
+        delete: operations["deleteProcedure"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procedures/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProcedureId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a procedure as the caller
+         * @description Requires `procedures:run` and every permission the enabled steps need. Starts a job
+         *     `procedure.run` whose output shows each stage and step; one run of a procedure at a
+         *     time (409).
+         */
+        post: operations["runProcedure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/api-keys": {
         parameters: {
             query?: never;
@@ -5176,10 +5255,10 @@ export interface components {
             stopContainers?: boolean;
         };
         /**
-         * @description stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071); stacks.git-backup commits the configuration of the stacks of every reachable environment, without secret values, to a Git repository (server only, #41, ADR-0075)
+         * @description procedure.run runs the procedure whose ID is the target as its owner (server only, #83, ADR-0081); stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071); stacks.git-backup commits the configuration of the stacks of every reachable environment, without secret values, to a Git repository (server only, #41, ADR-0075)
          * @enum {string}
          */
-        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop" | "images.scan" | "host.script" | "stacks.git-backup";
+        ScheduleKind: "prune" | "backup" | "stack.redeploy" | "stack.restart" | "container.redeploy" | "container.restart" | "image-updates.check" | "volume.backup" | "stack.start" | "stack.stop" | "container.start" | "container.stop" | "images.scan" | "host.script" | "stacks.git-backup" | "procedure.run";
         /** @description prune: what to remove; backup: a directory on the host (default <data-dir>/backups) or a backup target (targetId, archives in nerdui-backups/ of it, #109) and how many archives to keep (default 7); volume.backup: the backup target, how many archives to keep (default 7) and whether containers using the volume are stopped meanwhile */
         ScheduleOptions: {
             containers?: boolean;
@@ -5461,7 +5540,7 @@ export interface components {
             disk: components["schemas"]["HostThreshold"];
         };
         /** @enum {string} */
-        NotificationKind: "image.update" | "autoupdate.updated" | "autoupdate.failed" | "autoupdate.pending" | "container.died" | "container.oom" | "container.unhealthy" | "container.autoheal" | "job.failed" | "git.update" | "host.alert";
+        NotificationKind: "image.update" | "autoupdate.updated" | "autoupdate.failed" | "autoupdate.pending" | "container.died" | "container.oom" | "container.unhealthy" | "container.autoheal" | "job.failed" | "git.update" | "host.alert" | "procedure";
         /**
          * @description Settings of a channel; which fields apply depends on the type. `secret`, `token`,
          *     `password` and, for Slack and Discord, `url` are write-only.
@@ -6739,6 +6818,71 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /**
+         * @description One operation. Every kind but notify works on `environment` or on every environment of
+         *     `group`. stack and container take a name or pattern (`web-*`) in `target`.
+         */
+        ProcedureStep: {
+            name?: string;
+            /** @enum {string} */
+            kind: "stack" | "container" | "image.pull" | "image.build" | "host.script" | "notify";
+            disabled?: boolean;
+            /** @description The procedure goes on when this step fails */
+            continueOnError?: boolean;
+            environment?: string;
+            /**
+             * Format: int64
+             * @description Environment group
+             */
+            group?: number;
+            namespace?: string;
+            target?: string;
+            /** @description stack: up, down, start, stop, restart, pull, redeploy (pull and recreate) or git-pull (pull a Git stack and redeploy); container: start, stop, restart or redeploy */
+            action?: string;
+            /** @description image.pull: image reference */
+            reference?: string;
+            /** @description image.build: a build request with source dockerfile or git, as for POST /images/build */
+            build?: {
+                [key: string]: unknown;
+            };
+            /** @description host.script: shell script (host:exec) */
+            script?: string;
+            /** @description host.script: seconds */
+            timeout?: number;
+            /** @description notify */
+            title?: string;
+            /** @description notify */
+            message?: string;
+            /** @enum {string} */
+            severity?: "info" | "warning" | "critical";
+        };
+        ProcedureStage: {
+            name?: string;
+            disabled?: boolean;
+            steps: components["schemas"]["ProcedureStep"][];
+        };
+        ProcedureInput: {
+            name: string;
+            description?: string;
+            stages: components["schemas"]["ProcedureStage"][];
+        };
+        Procedure: components["schemas"]["ProcedureInput"] & {
+            /** Format: int64 */
+            id: number;
+            /** @description Saved it last; schedules and webhooks run it as this user */
+            owner: string;
+            /** Format: int64 */
+            ownerId?: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            lastRunAt?: string;
+            /** @enum {string} */
+            lastStatus?: "running" | "succeeded" | "failed";
+            lastJob?: string;
+        };
         DeviceCodes: {
             /** @description Secret of the client for polling */
             deviceCode: string;
@@ -6781,7 +6925,7 @@ export interface components {
          * @description An authorization action (ADR-0009)
          * @enum {string}
          */
-        Permission: "jobs:read" | "containers:read" | "containers:operate" | "containers:write" | "containers:exec" | "containers:privileged" | "images:read" | "images:write" | "volumes:read" | "volumes:write" | "networks:read" | "networks:write" | "stacks:read" | "stacks:write" | "stacks:deploy" | "namespaces:read" | "namespaces:write" | "system:read" | "system:prune" | "registries:read" | "registries:write" | "users:read" | "users:write" | "settings:read" | "settings:write" | "audit:read" | "environments:write" | "host:exec";
+        Permission: "jobs:read" | "containers:read" | "containers:operate" | "containers:write" | "containers:exec" | "containers:privileged" | "images:read" | "images:write" | "volumes:read" | "volumes:write" | "networks:read" | "networks:write" | "stacks:read" | "stacks:write" | "stacks:deploy" | "namespaces:read" | "namespaces:write" | "system:read" | "system:prune" | "registries:read" | "registries:write" | "users:read" | "users:write" | "settings:read" | "settings:write" | "audit:read" | "environments:write" | "host:exec" | "procedures:read" | "procedures:write" | "procedures:run";
         GitCommit: {
             hash: string;
             /** @description First line of the commit message */
@@ -6943,11 +7087,11 @@ export interface components {
             environment: string;
             namespace: string;
             /** @enum {string} */
-            targetKind: "stack" | "container";
-            /** @description Stack or container name */
+            targetKind: "stack" | "container" | "procedure";
+            /** @description Stack or container name, or procedure ID */
             target: string;
             /** @enum {string} */
-            action: "redeploy" | "restart";
+            action: "redeploy" | "restart" | "run";
             enabled: boolean;
             createdBy?: string;
             /** Format: date-time */
@@ -6964,13 +7108,14 @@ export interface components {
             environment: string;
             namespace: string;
             /** @enum {string} */
-            targetKind: "stack" | "container";
+            targetKind: "stack" | "container" | "procedure";
+            /** @description Stack or container name, or procedure ID */
             target: string;
             /**
-             * @description redeploy: pull images and recreate; restart: restart as is
+             * @description redeploy: pull images and recreate; restart: restart as is; run: a procedure (#83), which runs as its owner, without environment and namespace
              * @enum {string}
              */
-            action: "redeploy" | "restart";
+            action: "redeploy" | "restart" | "run";
             enabled: boolean;
         };
         GitKnownHost: {
@@ -7338,6 +7483,7 @@ export interface components {
         };
     };
     parameters: {
+        ProcedureId: number;
         /** @description User code of a device sign-in, in any case, with or without the dash */
         DeviceUserCode: string;
         /** @description Variable name */
@@ -8505,6 +8651,167 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listProcedures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Procedures by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        procedures: components["schemas"]["Procedure"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createProcedure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcedureInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Procedure"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+        };
+    };
+    getProcedure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProcedureId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The procedure */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Procedure"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateProcedure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProcedureId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcedureInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Procedure"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+        };
+    };
+    deleteProcedure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProcedureId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    runProcedure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProcedureId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: components["schemas"]["Job"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listUserAPIKeys: {

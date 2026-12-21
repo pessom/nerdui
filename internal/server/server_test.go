@@ -26,6 +26,7 @@ import (
 	"github.com/pessom/nerdui/internal/envgroups"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/gitstacks"
+	"github.com/pessom/nerdui/internal/procedures"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/scheduler"
 	"github.com/pessom/nerdui/internal/store"
@@ -124,6 +125,12 @@ func newTestServer(t *testing.T, cfg Config) *httptest.Server {
 	}
 	if cfg.Configs != nil && cfg.Configs.Store == nil {
 		cfg.Configs.Store = st
+	}
+	if cfg.Procedures != nil && cfg.Procedures.Store == nil {
+		cfg.Procedures.Store = st
+	}
+	if cfg.Webhooks != nil && cfg.Webhooks.Store == nil {
+		cfg.Webhooks.Store = st.Write()
 	}
 	if cfg.Environments == nil {
 		cfg.Environments = withRuntime(fakeRuntime{}).Environments
@@ -335,6 +342,7 @@ func TestRouteAuthorization(t *testing.T) {
 	cfg.VolumeBackups = &volbackup.Service{}
 	cfg.Templates = &templates.Service{}
 	cfg.Configs = &configs.Service{}
+	cfg.Procedures = &procedures.Service{}
 	cfg.GitStacks, cfg.Settings = &gitstacks.Service{}, lastStoreFor(context.Background(), t)
 	h := New(cfg)
 	routes, err := authz.Inspect(h.(chi.Routes), APIPrefix)
@@ -391,6 +399,12 @@ func TestRouteAuthorization(t *testing.T) {
 		"PUT /api/v1/auth/preferences":             "session:self",
 		"GET /api/v1/auth/api-keys":                "session:self",
 		"GET /api/v1/auth/device/{code}":           "session:self",
+		"GET /api/v1/procedures":                   "procedures:read",
+		"POST /api/v1/procedures":                  "procedures:write",
+		"GET /api/v1/procedures/{id}":              "procedures:read",
+		"PUT /api/v1/procedures/{id}":              "procedures:write",
+		"DELETE /api/v1/procedures/{id}":           "procedures:write",
+		"POST /api/v1/procedures/{id}/run":         "procedures:run",
 		"POST /api/v1/auth/device/{code}/approve":  "session:self",
 		"POST /api/v1/auth/device/{code}/deny":     "session:self",
 		"POST /api/v1/auth/api-keys":               "session:self",

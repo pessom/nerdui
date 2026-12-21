@@ -23,6 +23,8 @@ const permissionAreas: { area: string; permissions: Permission[] }[] = [
   { area: "Namespaces", permissions: ["namespaces:read", "namespaces:write"] },
   { area: "System", permissions: ["system:read", "system:prune", "jobs:read"] },
   { area: "Registries", permissions: ["registries:read", "registries:write"] },
+  // Running a procedure (#83) also needs the permissions of its steps.
+  { area: "Procedures", permissions: ["procedures:read", "procedures:run", "procedures:write"] },
   {
     area: "Settings",
     permissions: ["settings:read", "settings:write", "audit:read", "environments:write"],

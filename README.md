@@ -24,6 +24,8 @@ containers, images, networks and volumes managed from the UI stay fully compatib
 - **Host:** overview dashboard, namespaces, containerd events with history, system information.
 - **Access:** users, API keys (optionally read-only), OpenAPI documentation in the UI, per-user
   preferences.
+- **Automation:** procedures — chains of deploys, restarts, pulls, builds, host scripts and
+  notifications over environments and groups — run by hand, on schedules or from webhooks.
 - **Command line:** `nerduictl` for Linux, macOS and Windows: containers, logs, terminals, stack
   deploys and jobs from a terminal or CI ([docs/cli.md](docs/cli.md)).
 

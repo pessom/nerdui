@@ -46,6 +46,8 @@ tags:
     description: Local users and their roles (#74, #78, ADR-0016, ADR-0058)
   - name: settings
     description: Per-environment settings such as the Prometheus connection (#176, ADR-0023)
+  - name: procedures
+    description: Stored chains of operations run by hand, by schedules or by webhooks (#83, ADR-0081)
 security:
   - session: []
   - apiKey: []
@@ -915,6 +917,121 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/procedures:
+    get:
+      tags: [procedures]
+      operationId: listProcedures
+      summary: Procedures
+      description: Requires `procedures:read` (#83, ADR-0081).
+      responses:
+        "200":
+          description: Procedures by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [procedures]
+                properties:
+                  procedures: { type: array, items: { $ref: "#/components/schemas/Procedure" } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [procedures]
+      operationId: createProcedure
+      summary: Create a procedure
+      description: |
+        Requires `procedures:write` and every permission the enabled steps need (403 naming the
+        missing ones): the caller becomes the owner, as whom schedules and webhooks run it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProcedureInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Procedure" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+  /api/v1/procedures/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ProcedureId"
+    get:
+      tags: [procedures]
+      operationId: getProcedure
+      summary: A procedure
+      description: Requires `procedures:read`.
+      responses:
+        "200":
+          description: The procedure
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Procedure" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [procedures]
+      operationId: updateProcedure
+      summary: Replace a procedure
+      description: As creating; the caller becomes the owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProcedureInput" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Procedure" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [procedures]
+      operationId: deleteProcedure
+      summary: Delete a procedure
+      description: Requires `procedures:write`.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/procedures/{id}/run:
+    parameters:
+      - $ref: "#/components/parameters/ProcedureId"
+    post:
+      tags: [procedures]
+      operationId: runProcedure
+      summary: Run a procedure as the caller
+      description: |
+        Requires `procedures:run` and every permission the enabled steps need. Starts a job
+        `procedure.run` whose output shows each stage and step; one run of a procedure at a
+        time (409).
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: "#/components/schemas/Job" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/v1/users/{id}/api-keys:
     parameters:
       - $ref: "#/components/parameters/UserId"
@@ -6305,6 +6422,11 @@ components:
         Server-side session (ADR-0005). Unsafe requests (POST, PUT, PATCH, DELETE) must also
         send the session's CSRF token in the X-CSRF-Token header.
   parameters:
+    ProcedureId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
     DeviceUserCode:
       name: code
       in: path
@@ -6537,8 +6659,8 @@ components:
     ScheduleKind:
       type: string
       enum: [prune, backup, stack.redeploy, stack.restart, container.redeploy, container.restart, image-updates.check, volume.backup,
-        stack.start, stack.stop, container.start, container.stop, images.scan, host.script, stacks.git-backup]
-      description: "stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071); stacks.git-backup commits the configuration of the stacks of every reachable environment, without secret values, to a Git repository (server only, #41, ADR-0075)"
+        stack.start, stack.stop, container.start, container.stop, images.scan, host.script, stacks.git-backup, procedure.run]
+      description: "procedure.run runs the procedure whose ID is the target as its owner (server only, #83, ADR-0081); stack.start, stack.stop, container.start and container.stop start or stop as is, e.g. only during working hours (#23); host.script runs the target as a shell script on the host as root, only on hosts started with --enable-host-shell and with host:exec (#105, ADR-0071); stacks.git-backup commits the configuration of the stacks of every reachable environment, without secret values, to a Git repository (server only, #41, ADR-0075)"
     ScheduleOptions:
       type: object
       additionalProperties: false
@@ -6787,7 +6909,7 @@ components:
         disk: { $ref: "#/components/schemas/HostThreshold", description: Applies to each watched filesystem }
     NotificationKind:
       type: string
-      enum: [image.update, autoupdate.updated, autoupdate.failed, autoupdate.pending, container.died, container.oom, container.unhealthy, container.autoheal, job.failed, git.update, host.alert]
+      enum: [image.update, autoupdate.updated, autoupdate.failed, autoupdate.pending, container.died, container.oom, container.unhealthy, container.autoheal, job.failed, git.update, host.alert, procedure]
     NotificationConfig:
       type: object
       description: |
@@ -7967,6 +8089,61 @@ components:
           type: object
           additionalProperties: { type: array, items: { type: string } }
           description: Hidden columns per table
+    ProcedureStep:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      description: |
+        One operation. Every kind but notify works on `environment` or on every environment of
+        `group`. stack and container take a name or pattern (`web-*`) in `target`.
+      properties:
+        name: { type: string, maxLength: 100 }
+        kind: { type: string, enum: [stack, container, image.pull, image.build, host.script, notify] }
+        disabled: { type: boolean }
+        continueOnError: { type: boolean, description: The procedure goes on when this step fails }
+        environment: { type: string }
+        group: { type: integer, format: int64, description: Environment group }
+        namespace: { type: string }
+        target: { type: string }
+        action:
+          type: string
+          description: "stack: up, down, start, stop, restart, pull, redeploy (pull and recreate) or git-pull (pull a Git stack and redeploy); container: start, stop, restart or redeploy"
+        reference: { type: string, description: "image.pull: image reference" }
+        build: { type: object, additionalProperties: true, description: "image.build: a build request with source dockerfile or git, as for POST /images/build" }
+        script: { type: string, description: "host.script: shell script (host:exec)" }
+        timeout: { type: integer, description: "host.script: seconds" }
+        title: { type: string, description: "notify" }
+        message: { type: string, description: "notify" }
+        severity: { type: string, enum: [info, warning, critical] }
+    ProcedureStage:
+      type: object
+      required: [steps]
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 100 }
+        disabled: { type: boolean }
+        steps: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/ProcedureStep" } }
+    ProcedureInput:
+      type: object
+      required: [name, stages]
+      properties:
+        name: { type: string, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        stages: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/ProcedureStage" } }
+    Procedure:
+      allOf:
+        - $ref: "#/components/schemas/ProcedureInput"
+        - type: object
+          required: [id, owner, createdAt, updatedAt]
+          properties:
+            id: { type: integer, format: int64 }
+            owner: { type: string, description: Saved it last; schedules and webhooks run it as this user }
+            ownerId: { type: integer, format: int64 }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+            lastRunAt: { type: string, format: date-time }
+            lastStatus: { type: string, enum: [running, succeeded, failed] }
+            lastJob: { type: string }
     DeviceCodes:
       type: object
       required: [deviceCode, userCode, verificationPath, expiresIn, interval]
@@ -8004,7 +8181,7 @@ components:
     Permission:
       type: string
       description: An authorization action (ADR-0009)
-      enum: [jobs:read, containers:read, containers:operate, containers:write, containers:exec, containers:privileged, images:read, images:write, volumes:read, volumes:write, networks:read, networks:write, stacks:read, stacks:write, stacks:deploy, namespaces:read, namespaces:write, system:read, system:prune, registries:read, registries:write, users:read, users:write, settings:read, settings:write, audit:read, environments:write, host:exec]
+      enum: [jobs:read, containers:read, containers:operate, containers:write, containers:exec, containers:privileged, images:read, images:write, volumes:read, volumes:write, networks:read, networks:write, stacks:read, stacks:write, stacks:deploy, namespaces:read, namespaces:write, system:read, system:prune, registries:read, registries:write, users:read, users:write, settings:read, settings:write, audit:read, environments:write, host:exec, procedures:read, procedures:write, procedures:run]
     GitCommit:
       type: object
       required: [hash, message, author, date]
@@ -8123,9 +8300,9 @@ components:
         name: { type: string }
         environment: { type: string }
         namespace: { type: string }
-        targetKind: { type: string, enum: [stack, container] }
-        target: { type: string, description: Stack or container name }
-        action: { type: string, enum: [redeploy, restart] }
+        targetKind: { type: string, enum: [stack, container, procedure] }
+        target: { type: string, description: "Stack or container name, or procedure ID" }
+        action: { type: string, enum: [redeploy, restart, run] }
         enabled: { type: boolean }
         createdBy: { type: string }
         createdAt: { type: string, format: date-time }
@@ -8140,12 +8317,12 @@ components:
         name: { type: string }
         environment: { type: string }
         namespace: { type: string }
-        targetKind: { type: string, enum: [stack, container] }
-        target: { type: string }
+        targetKind: { type: string, enum: [stack, container, procedure] }
+        target: { type: string, description: "Stack or container name, or procedure ID" }
         action:
           type: string
-          enum: [redeploy, restart]
-          description: "redeploy: pull images and recreate; restart: restart as is"
+          enum: [redeploy, restart, run]
+          description: "redeploy: pull images and recreate; restart: restart as is; run: a procedure (#83), which runs as its owner, without environment and namespace"
         enabled: { type: boolean }
     GitKnownHost:
       type: object

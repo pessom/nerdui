@@ -9,6 +9,12 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- Procedures (#83, ADR-0081): stored chains of stages whose steps run at the same time — stack
+  and container operations by name or pattern, image pulls and builds, scripts on hosts and
+  notifications — on one environment or every environment of a group. Run them from the new
+  *Procedures* page, from a schedule (*Run a procedure*) or from a webhook; automatic runs act as
+  the user who saved the procedure last. New permissions `procedures:read`, `procedures:write`
+  and `procedures:run`, and the notification kind `procedure`.
 - Command-line client `nerduictl` (#88, ADR-0080) for Linux, macOS and Windows: sign in through
   the browser (or with an API key), then list environments, containers, stacks, images and jobs,
   follow logs, open a terminal in a container, deploy a stack from a compose file and run stack
@@ -16,6 +22,12 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
   [docs/cli.md](docs/cli.md). Releases ship it for every platform.
 - Device sign-in (#88): a page *Sign in a device* approves a client's code and gives it an API key
   with the chosen access.
+
+### Upgrade notes
+
+- Database migration 33 (procedures; rebuilds the schedules and webhooks tables) is applied on
+  start, with a backup.
+- Custom roles do not get the new procedures permissions: add them where wanted.
 
 ### Fixed
 

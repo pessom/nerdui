@@ -20,6 +20,7 @@ import {
   IconLayoutDashboard,
   IconStack3,
   IconClock,
+  IconListDetails,
   IconListSearch,
   IconUsers,
   IconServer2,
@@ -270,6 +271,14 @@ function AppLayout() {
                   to="/environments"
                   label="Environments"
                   leftSection={<IconServer2 size={18} stroke={1.5} />}
+                  onClick={close}
+                />
+              )}
+              {can("procedures:read") && (
+                <RouterNavLink
+                  to="/procedures"
+                  label="Procedures"
+                  leftSection={<IconListDetails size={18} stroke={1.5} />}
                   onClick={close}
                 />
               )}
