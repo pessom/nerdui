@@ -90,3 +90,4 @@ We record significant architectural decisions as ADRs
 | 0079 | [External secret stores](0079-external-secret-stores.md) | Accepted |
 | 0080 | [Command-line client: nerduictl](0080-cli-client.md) | Accepted |
 | 0081 | [Procedures](0081-procedures.md) | Accepted |
+| 0082 | [Action scripts](0082-action-scripts.md) | Accepted |

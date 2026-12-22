@@ -81,6 +81,26 @@ func (f *fakeExec) Notify(_ context.Context, procedure, title, _, severity strin
 	f.notified = append(f.notified, procedure+": "+title+" ("+severity+")")
 }
 
+func (f *fakeExec) Request(_ context.Context, method, path string, body any) (any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "script "+method+" "+path)
+	if body != nil {
+		b, _ := json.Marshal(body)
+		f.bodies["script "+method+" "+path] = string(b)
+	}
+	switch {
+	case f.failCall[path]:
+		return nil, errors.New("403: may not")
+	case method == "GET" && strings.HasSuffix(path, "/stacks"):
+		return map[string]any{"stacks": []any{map[string]any{"name": "web"}, map[string]any{"name": "db"}}}, nil
+	case method == "POST":
+		f.jobs++
+		return map[string]any{"job": map[string]any{"id": fmt.Sprintf("j%d", f.jobs), "environment": "edge"}}, nil
+	}
+	return map[string]any{}, nil
+}
+
 func (f *fakeExec) has(call string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

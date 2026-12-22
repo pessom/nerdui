@@ -111,6 +111,8 @@ type Handler struct {
 	// the owner of a procedure that runs by itself.
 	Procedures      *procedures.Service
 	UserPermissions UserPermissions
+	// ScriptLocal builds the in-process API of action scripts (ADR-0082); nil: no scripts.
+	ScriptLocal ScriptLocal
 	// Local serves this server's API in process, without authentication, for work the server
 	// does itself on several environments (group deploys, #104); nil disables that work. The
 	// acting user is passed in the agent forwarding headers.

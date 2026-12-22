@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/containerd/errdefs"
 	"github.com/go-chi/chi/v5"
@@ -147,7 +148,14 @@ func (h *Handler) runProcedure(g *authz.Guard) http.HandlerFunc {
 			return
 		}
 		s, _ := auth.SubjectFromRequest(r)
-		job, err := h.startProcedure(p, r.Context(), s.UserID, s.Username, s.Username)
+		// The caller's permissions now (role and API key), for the run's scripts.
+		var perms []authz.Action
+		for _, a := range authz.All() {
+			if g.Allowed(r, a) {
+				perms = append(perms, a)
+			}
+		}
+		job, err := h.startProcedure(p, r.Context(), s.UserID, s.Username, s.Username, perms)
 		if err != nil {
 			httpjson.WriteErr(w, r, h.Logger, err)
 			return
@@ -180,18 +188,18 @@ func (h *Handler) RunProcedure(ctx context.Context, id int64, trigger string) (j
 	if slices.Contains(perms, authz.ContainersPrivileged) {
 		values = deploypolicy.WithPrivileged(values)
 	}
-	return h.startProcedure(p, values, p.OwnerID, name, trigger)
+	return h.startProcedure(p, values, p.OwnerID, name, trigger, perms)
 }
 
 // startProcedure starts the job of a run acting as user; startedBy names who or what started it.
 //
 //nolint:revive // values is not the call's context: only its values are lent to the job.
-func (h *Handler) startProcedure(p procedures.Procedure, values context.Context, userID int64, user, startedBy string) (jobs.Job, error) {
+func (h *Handler) startProcedure(p procedures.Procedure, values context.Context, userID int64, user, startedBy string, perms []authz.Action) (jobs.Job, error) {
 	if h.Local == nil {
 		return jobs.Job{}, fmt.Errorf("%w: procedures are not available", errdefs.ErrNotImplemented)
 	}
 	op := groupOp{h: h, userID: strconv.FormatInt(userID, 10), user: user}
-	exec := &procedureExec{op: &op}
+	exec := &procedureExec{op: &op, allowed: func(a authz.Action) bool { return slices.Contains(perms, a) }}
 	runner := &procedures.Runner{Procedure: p, Exec: exec}
 	job, err := h.Jobs.Start(jobs.Spec{
 		Values: values,
@@ -216,8 +224,14 @@ func (h *Handler) startProcedure(p procedures.Procedure, values context.Context,
 	return job, nil
 }
 
-// procedureExec does a run's work through the server's own API (Handler.Local) as its user.
-type procedureExec struct{ op *groupOp }
+// procedureExec does a run's work through the server's own API (Handler.Local) as its user;
+// allowed are the user's permissions, for scripts (ADR-0082).
+type procedureExec struct {
+	op      *groupOp
+	allowed func(authz.Action) bool
+	mu      sync.Mutex
+	script  *groupOp // made by the first script call
+}
 
 func (e *procedureExec) Members(ctx context.Context, group int64) ([]string, error) {
 	_, members, err := e.op.h.groupMembers(ctx, group)

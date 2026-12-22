@@ -28,10 +28,12 @@ const (
 	KindImageBuild = "image.build"
 	KindHostScript = "host.script"
 	KindNotify     = "notify"
+	// KindScript runs JavaScript with a client of the API (#84, ADR-0082).
+	KindScript = "script"
 )
 
 // Kinds lists the step kinds.
-var Kinds = []string{KindStack, KindContainer, KindImagePull, KindImageBuild, KindHostScript, KindNotify}
+var Kinds = []string{KindStack, KindContainer, KindImagePull, KindImageBuild, KindHostScript, KindNotify, KindScript}
 
 // Stack actions: compose operations, plus redeploy (pull and recreate changed containers) and
 // git-pull (pull a Git stack and redeploy it when it changed).
@@ -97,7 +99,7 @@ type Step struct {
 	// image.build: the build request of the API (source dockerfile or git).
 	Build json.RawMessage `json:"build,omitempty"`
 
-	// host.script
+	// host.script: a shell script; script: JavaScript.
 	Script  string `json:"script,omitempty"`
 	Timeout int    `json:"timeout,omitempty"`
 
@@ -123,6 +125,8 @@ func (s Step) Label() string {
 		return "host script"
 	case KindNotify:
 		return "notify " + s.Title
+	case KindScript:
+		return "script"
 	}
 	return s.Kind
 }
@@ -176,7 +180,7 @@ func (s *Step) validate() error {
 	if utf8.RuneCountInString(s.Name) > maxName {
 		return fmt.Errorf("name too long")
 	}
-	if s.Kind != KindNotify {
+	if s.Kind != KindNotify && s.Kind != KindScript {
 		if (s.Environment == "") == (s.Group == 0) {
 			return fmt.Errorf("choose an environment or a group")
 		}
@@ -225,6 +229,17 @@ func (s *Step) validate() error {
 			return fmt.Errorf("severity must be info, warning or critical")
 		}
 		s.Environment, s.Group = "", 0
+	case KindScript:
+		if strings.TrimSpace(s.Script) == "" || len(s.Script) > maxScript {
+			return fmt.Errorf("a script of 1 byte to 64 KiB is required")
+		}
+		if s.Timeout < 0 || s.Timeout > maxTimeout {
+			return fmt.Errorf("timeout must be 0 to %d seconds", maxTimeout)
+		}
+		if err := CompileScript(s.Script); err != nil {
+			return err
+		}
+		s.Environment, s.Group, s.Namespace = "", 0, ""
 	default:
 		return fmt.Errorf("kind must be one of %s", strings.Join(Kinds, ", "))
 	}

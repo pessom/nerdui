@@ -161,6 +161,9 @@ type groupOp struct {
 	parallel, retries int
 	mu                sync.Mutex
 	out               io.Writer
+	// local serves the calls instead of Handler.Local: a script's API, authorized by its
+	// user's permissions (ADR-0082).
+	local http.Handler
 }
 
 func newGroupOp(h *Handler, r *http.Request, parallel, retries int) groupOp {
@@ -312,7 +315,11 @@ func (d *groupOp) call(ctx context.Context, method, path string, body any, v any
 	r.Header.Set(agent.HeaderUser, d.user)
 	r.Header.Set(agent.HeaderUserID, d.userID)
 	rec := httptest.NewRecorder()
-	d.h.Local.ServeHTTP(rec, r)
+	local := d.h.Local
+	if d.local != nil {
+		local = d.local
+	}
+	local.ServeHTTP(rec, r)
 	if rec.Code >= 300 {
 		var e httpjson.ErrorBody
 		msg := strings.TrimSpace(rec.Body.String())

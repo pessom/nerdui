@@ -18,6 +18,7 @@ import (
 
 	"github.com/pessom/nerdui/internal/agent"
 	"github.com/pessom/nerdui/internal/auth"
+	"github.com/pessom/nerdui/internal/authz"
 	"github.com/pessom/nerdui/internal/deploypolicy"
 	"github.com/pessom/nerdui/internal/environment"
 	"github.com/pessom/nerdui/internal/httpjson"
@@ -219,5 +220,8 @@ func (h *Handler) setHostExec(r *http.Request) {
 
 // mayExecOnHost reports whether the caller has host:exec (see Handler.HostExecAllowed).
 func (h *Handler) mayExecOnHost(r *http.Request) bool {
+	if allow, ok := scriptScope(r.Context()); ok {
+		return allow(authz.HostExec)
+	}
 	return h.HostExecAllowed != nil && h.HostExecAllowed(r)
 }

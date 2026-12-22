@@ -22,6 +22,9 @@ type Executor interface {
 	WaitJob(ctx context.Context, env, id string) error
 	// Notify sends a notification to the channels subscribed to procedures.
 	Notify(ctx context.Context, procedure, title, message, severity string)
+	// Request is a script's call of the API (an absolute path, with its query): checked against
+	// the permissions of the run's user, never administration; it returns the JSON answer.
+	Request(ctx context.Context, method, path string, body any) (any, error)
 }
 
 // itemParallel bounds the environments and targets of one step worked on at once.
@@ -95,9 +98,12 @@ func (r *Runner) Run(ctx context.Context, out io.Writer) error {
 // step runs one step on each of its environments (and matching targets).
 func (r *Runner) step(ctx context.Context, s Step) error {
 	r.logf("-- %s", s.Label())
-	if s.Kind == KindNotify {
+	switch s.Kind {
+	case KindNotify:
 		r.Exec.Notify(ctx, r.Procedure.Name, s.Title, s.Message, s.Severity)
 		return nil
+	case KindScript:
+		return r.runScript(ctx, s)
 	}
 	envs := []string{s.Environment}
 	if s.Group != 0 {

@@ -6819,13 +6819,13 @@ export interface components {
             };
         };
         /**
-         * @description One operation. Every kind but notify works on `environment` or on every environment of
-         *     `group`. stack and container take a name or pattern (`web-*`) in `target`.
+         * @description One operation. Every kind but notify and script works on `environment` or on every
+         *     environment of `group`. stack and container take a name or pattern (`web-*`) in `target`.
          */
         ProcedureStep: {
             name?: string;
             /** @enum {string} */
-            kind: "stack" | "container" | "image.pull" | "image.build" | "host.script" | "notify";
+            kind: "stack" | "container" | "image.pull" | "image.build" | "host.script" | "notify" | "script";
             disabled?: boolean;
             /** @description The procedure goes on when this step fails */
             continueOnError?: boolean;
@@ -6845,9 +6845,15 @@ export interface components {
             build?: {
                 [key: string]: unknown;
             };
-            /** @description host.script: shell script (host:exec) */
+            /**
+             * @description host.script: a shell script (host:exec). script: JavaScript (#84, ADR-0082) with
+             *     `nerdui.get|post|put|patch|delete(path, body)` (paths relative to /api/v1),
+             *     `nerdui.wait(job)`, `nerdui.run(method, path, body)`, `nerdui.sleep(ms)` and
+             *     `log(...)`; each call is checked against the permissions of the run's user, and
+             *     users, settings, environments and the audit log are never available.
+             */
             script?: string;
-            /** @description host.script: seconds */
+            /** @description host.script and script: seconds (script: 600 by default) */
             timeout?: number;
             /** @description notify */
             title?: string;
