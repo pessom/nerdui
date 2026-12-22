@@ -24,6 +24,7 @@ import { useState, type FormEvent } from "react";
 import { api, unwrap } from "../../api/client";
 import { environmentsQuery, gitCredentialsQuery } from "../../api/queries";
 import { defaultEnvironment } from "../environments/agent";
+import { proceduresQuery } from "../procedures/queries";
 import { backupTargetsQuery } from "../volumes/backups";
 import {
   describeCron,
@@ -102,6 +103,10 @@ export function ScheduleForm({
   const serverTargets = useQuery({
     ...backupTargetsQuery(""),
     enabled: opened && form.kind === "backup",
+  });
+  const procedures = useQuery({
+    ...proceduresQuery,
+    enabled: opened && form.kind === "procedure.run",
   });
   const set = (patch: Partial<ScheduleInput>) => setForm((f) => ({ ...f, ...patch }));
   const setOption = (patch: Partial<NonNullable<ScheduleInput["options"]>>) =>
@@ -184,6 +189,17 @@ export function ScheduleForm({
               required
               value={form.target}
               onChange={(e) => set({ target: e.currentTarget.value })}
+            />
+          )}
+          {kind === "procedure.run" && (
+            <Select
+              label="Procedure"
+              description="Runs as the user who saved the procedure last, with their permissions"
+              required
+              searchable
+              data={(procedures.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
+              value={form.target || null}
+              onChange={(v) => set({ target: v ?? "" })}
             />
           )}
           {kind === "stacks.git-backup" && (

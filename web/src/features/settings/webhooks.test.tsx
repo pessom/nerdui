@@ -68,4 +68,45 @@ describe("incoming webhooks", () => {
       within(await screen.findByRole("dialog", { name: "Webhook URL" })).getByLabelText("URL"),
     ).toHaveTextContent("/api/v1/hooks/tok2");
   });
+
+  it("creates a webhook that runs a procedure on the server", async () => {
+    let webhooks: Record<string, unknown>[] = [];
+    const { calls } = fakeApi({
+      ...signedIn,
+      "GET /api/v1/webhooks": () => json(200, { webhooks }),
+      "GET /api/v1/procedures": () =>
+        json(200, {
+          procedures: [
+            { id: 3, name: "release", owner: "admin", stages: [], createdAt: "", updatedAt: "" },
+          ],
+        }),
+      "GET /api/v1/environments/local/stacks": () =>
+        json(200, { namespace: "default", stacks: [] }),
+      "POST /api/v1/webhooks": (c) => {
+        const w = { ...(c.body as object), id: 4, createdAt: "2027-03-01T10:00:00Z" };
+        webhooks = [w];
+        return json(201, { webhook: w, path: "/api/v1/hooks/tok3" });
+      },
+    });
+    renderApp("/env/local/settings");
+    const card = await screen.findByRole("region", { name: "Incoming webhooks" });
+    fireEvent.click(await within(card).findByRole("button", { name: "Add webhook" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add webhook" });
+    fireEvent.change(within(dialog).getByLabelText(/^Name\W*$/), { target: { value: "ci" } });
+    fireEvent.click(within(dialog).getByText("Procedure"));
+    expect(within(dialog).queryByLabelText("Namespace")).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByLabelText(/^Procedure \*/, { selector: "input" }));
+    fireEvent.click(await findOption("release"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await screen.findByRole("dialog", { name: "Webhook URL" });
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/webhooks")?.body).toEqual({
+      name: "ci",
+      environment: "",
+      namespace: "",
+      targetKind: "procedure",
+      target: "3",
+      action: "run",
+      enabled: true,
+    });
+  });
 });

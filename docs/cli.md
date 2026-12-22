@@ -59,6 +59,7 @@ nerduictl stack deploy web -f compose.yaml --pull   # create or update, then com
 nerduictl stack down web
 nerduictl image pull nginx:1.27
 nerduictl job ls
+nerduictl procedure run release  # run a procedure as you and show its stages
 nerduictl api GET /environments  # any endpoint of the API documentation
 ```
 

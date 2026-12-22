@@ -25,6 +25,8 @@ import {
 import { notifications } from "@mantine/notifications";
 import { IconCheck, IconCopy, IconKey, IconPencil, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCan } from "../../lib/permissions";
+import { proceduresQuery } from "../procedures/queries";
 import { useState, type FormEvent } from "react";
 import { api, unwrap, unwrapEmpty } from "../../api/client";
 import { containersQuery, namespacesQuery, stacksQuery } from "../../api/queries";
@@ -40,6 +42,7 @@ const webhooksKey = (env: string) => ["webhooks", env] as const;
 const actionLabels: Record<Input["action"], string> = {
   redeploy: "Pull images and redeploy",
   restart: "Restart",
+  run: "Run",
 };
 
 /** Incoming webhooks that redeploy or restart a stack or container (#85, #91, ADR-0041). */
@@ -54,6 +57,9 @@ export function WebhooksSettingsCard({ env, namespace }: { env: string; namespac
     // The webhooks of this environment; a remote one's live on its agent (ADR-0062).
     queryFn: () => unwrap(api.GET("/api/v1/webhooks", { params: { query: { environment: env } } })),
   });
+  const can = useCan();
+  const procedures = useQuery({ ...proceduresQuery, enabled: can("procedures:read") });
+  const procedureNames = new Map((procedures.data ?? []).map((p) => [String(p.id), p.name]));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: webhooksKey(env) });
   const query = { environment: env };
   const remove = useMutation({
@@ -122,11 +128,19 @@ export function WebhooksSettingsCard({ env, namespace }: { env: string; namespac
                       )}
                     </Table.Td>
                     <Table.Td>
-                      {w.targetKind} <b>{w.target}</b>
-                      <Text span size="xs" c="dimmed">
-                        {" "}
-                        {w.environment}/{w.namespace}
-                      </Text>
+                      {w.targetKind === "procedure" ? (
+                        <>
+                          procedure <b>{procedureNames.get(w.target) ?? `#${w.target}`}</b>
+                        </>
+                      ) : (
+                        <>
+                          {w.targetKind} <b>{w.target}</b>
+                          <Text span size="xs" c="dimmed">
+                            {" "}
+                            {w.environment}/{w.namespace}
+                          </Text>
+                        </>
+                      )}
                     </Table.Td>
                     <Table.Td>{actionLabels[w.action]}</Table.Td>
                     <Table.Td>
@@ -265,6 +279,7 @@ function WebhookDialog({
   onCreated: (name: string, url: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const canProcedures = useCan()("procedures:read");
   const [input, setInput] = useState<Input>(
     webhook
       ? {
@@ -296,15 +311,28 @@ function WebhookDialog({
     ...containersQuery(input.environment, input.namespace),
     enabled: input.targetKind === "container",
   });
+  const procedures = useQuery({ ...proceduresQuery, enabled: canProcedures });
+  const procedure = input.targetKind === "procedure";
   const targets =
     input.targetKind === "stack"
       ? (stacks.data?.stacks ?? []).filter((s) => s.mode !== "unmanaged").map((s) => s.name)
       : (containers.data?.containers ?? []).map((c) => c.name).filter((n) => n);
-  const options = Array.from(new Set([...targets, ...(input.target ? [input.target] : [])]));
+  const options = procedure
+    ? (procedures.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))
+    : Array.from(new Set([...targets, ...(input.target ? [input.target] : [])]));
 
   const save = useMutation({
     mutationFn: async () => {
-      const body = { ...input, name: input.name.trim() };
+      // A procedure's webhook belongs to the server: no environment or namespace (ADR-0081).
+      const body = procedure
+        ? {
+            ...input,
+            name: input.name.trim(),
+            environment: "",
+            namespace: "",
+            action: "run" as const,
+          }
+        : { ...input, name: input.name.trim() };
       if (webhook) {
         await unwrap(
           api.PUT("/api/v1/webhooks/{id}", {
@@ -348,23 +376,37 @@ function WebhookDialog({
             value={input.name}
             onChange={(e) => set({ name: e.currentTarget.value })}
           />
-          <Select
-            label="Namespace"
-            data={Array.from(new Set([...(namespaces.data?.namespaces ?? []), input.namespace]))}
-            value={input.namespace}
-            allowDeselect={false}
-            onChange={(v) => v && set({ namespace: v, target: "" })}
-          />
           <SegmentedControl
             value={input.targetKind}
-            onChange={(v) => set({ targetKind: v as Input["targetKind"], target: "" })}
+            onChange={(v) =>
+              set({
+                targetKind: v as Input["targetKind"],
+                target: "",
+                action: v === "procedure" ? "run" : "redeploy",
+              })
+            }
             data={[
               { value: "stack", label: "Stack" },
               { value: "container", label: "Container" },
+              ...(canProcedures ? [{ value: "procedure", label: "Procedure" }] : []),
             ]}
           />
+          {!procedure && (
+            <Select
+              label="Namespace"
+              data={Array.from(new Set([...(namespaces.data?.namespaces ?? []), input.namespace]))}
+              value={input.namespace}
+              allowDeselect={false}
+              onChange={(v) => v && set({ namespace: v, target: "" })}
+            />
+          )}
           <Select
-            label={input.targetKind === "stack" ? "Stack" : "Container"}
+            label={procedure ? "Procedure" : input.targetKind === "stack" ? "Stack" : "Container"}
+            description={
+              procedure
+                ? "Runs as the user who saved the procedure last, with their permissions"
+                : undefined
+            }
             required
             searchable
             data={options}
@@ -372,20 +414,24 @@ function WebhookDialog({
             onChange={(v) => set({ target: v ?? "" })}
             nothingFoundMessage="Nothing in this namespace"
           />
-          <Select
-            label="Action"
-            data={Object.entries(actionLabels).map(([value, label]) => ({ value, label }))}
-            value={input.action}
-            allowDeselect={false}
-            onChange={(v) => v && set({ action: v as Input["action"] })}
-            description={
-              input.action === "redeploy"
-                ? input.targetKind === "stack"
-                  ? "compose pull, then compose up"
-                  : "Pull the image and recreate the container with the same settings"
-                : undefined
-            }
-          />
+          {!procedure && (
+            <Select
+              label="Action"
+              data={Object.entries(actionLabels)
+                .filter(([value]) => value !== "run")
+                .map(([value, label]) => ({ value, label }))}
+              value={input.action}
+              allowDeselect={false}
+              onChange={(v) => v && set({ action: v as Input["action"] })}
+              description={
+                input.action === "redeploy"
+                  ? input.targetKind === "stack"
+                    ? "compose pull, then compose up"
+                    : "Pull the image and recreate the container with the same settings"
+                  : undefined
+              }
+            />
+          )}
           <Switch
             label="Enabled"
             checked={input.enabled}

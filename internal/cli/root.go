@@ -90,7 +90,7 @@ context. NERDUI_SERVER and NERDUI_TOKEN (an API key) override it, e.g. in CI.`,
 	root.AddCommand(
 		a.loginCmd(), a.logoutCmd(), a.contextCmd(), a.versionCmd(), a.apiCmd(),
 		a.envCmd(), a.containersCmd(), a.psCmd(), a.logsCmd(), a.execCmd(),
-		a.stacksCmd(), a.imagesCmd(), a.jobsCmd(),
+		a.stacksCmd(), a.imagesCmd(), a.jobsCmd(), a.proceduresCmd(),
 	)
 	return root
 }

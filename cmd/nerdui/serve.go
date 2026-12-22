@@ -38,6 +38,7 @@ import (
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/notify"
 	"github.com/pessom/nerdui/internal/privileged"
+	"github.com/pessom/nerdui/internal/procedures"
 	"github.com/pessom/nerdui/internal/proxy"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/scans"
@@ -185,10 +186,13 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	// for agents, which ask it through their tunnel.
 	var secretStores *secretstores.Service
 	var outbox *agent.Outbox
+	// Procedures (#83, ADR-0081) are kept and run by the server.
+	var procs *procedures.Service
 	if agentMode {
 		outbox = &agent.Outbox{Logger: logger}
 	} else {
 		secretStores = &secretstores.Service{Store: st.Write(), Box: box}
+		procs = &procedures.Service{Store: st}
 	}
 	resolveSecrets := func(ctx context.Context, vars map[string]string) (map[string]string, error) {
 		if outbox != nil {
@@ -404,7 +408,7 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 			ImageUpdates:  imageUpdates,
 			AutoUpdates:   autoUpdates,
 			Notifications: st.Write(), Notifier: notifier, Audit: auditLog,
-			EnvStore: envStore, EnvGroups: envGroups, Policies: policies, SecretStores: secretStores, Configs: hostCfgs, ConfigsDir: filepath.Join(cfg.DataDir, "configs"), Agents: agents, Fingerprint: func() string { return fingerprint },
+			EnvStore: envStore, EnvGroups: envGroups, Policies: policies, SecretStores: secretStores, Procedures: procs, Configs: hostCfgs, ConfigsDir: filepath.Join(cfg.DataDir, "configs"), Agents: agents, Fingerprint: func() string { return fingerprint },
 			Agent: agentMode,
 			Background: func() context.Context {
 				if agentMode {

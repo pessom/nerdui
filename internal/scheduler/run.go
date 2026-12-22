@@ -304,6 +304,16 @@ func (s *Service) startJob(ctx context.Context, r db.Schedule, user string, wrap
 		return s.Jobs.Start(spec, wrap(func(ctx context.Context, out *jobs.Output) error {
 			return RunHostScript(ctx, s.runScript(), script, timeout, out)
 		}))
+	case KindProcedureRun:
+		if s.RunProcedure == nil {
+			return jobs.Job{}, fmt.Errorf("%w: procedures are not available", errdefs.ErrNotImplemented)
+		}
+		id, _ := strconv.ParseInt(r.Target, 10, 64)
+		job, err := s.RunProcedure(ctx, id, label)
+		if err != nil {
+			return jobs.Job{}, err
+		}
+		return s.follow(ctx, job, wrap), nil
 	case KindStackRedeploy, KindStackRestart, KindContainerRedeploy, KindContainerRestart,
 		KindStackStart, KindStackStop, KindContainerStart, KindContainerStop:
 		if s.Actions == nil {
@@ -325,6 +335,11 @@ func (s *Service) followAction(ctx context.Context, a webhooks.Action, wrap func
 	if err != nil {
 		return jobs.Job{}, err
 	}
+	return s.follow(ctx, job, wrap), nil
+}
+
+// follow finishes a run when a job started elsewhere ends.
+func (s *Service) follow(ctx context.Context, job jobs.Job, wrap func(jobs.Func) jobs.Func) jobs.Job {
 	done := wrap(func(ctx context.Context, _ *jobs.Output) error {
 		for {
 			cur, ok := s.Jobs.Get(job.ID)
@@ -347,7 +362,7 @@ func (s *Service) followAction(ctx context.Context, a webhooks.Action, wrap func
 		}
 	})
 	go func() { _ = done(context.WithoutCancel(ctx), nil) }()
-	return job, nil
+	return job
 }
 
 func (s *Service) pollEvery() time.Duration {

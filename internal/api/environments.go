@@ -30,6 +30,7 @@ import (
 	"github.com/pessom/nerdui/internal/httpjson"
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/notify"
+	"github.com/pessom/nerdui/internal/procedures"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/scans"
 	"github.com/pessom/nerdui/internal/scheduler"
@@ -106,6 +107,10 @@ type Handler struct {
 	Policies *deploypolicy.Service
 	// SecretStores are the external secret stores (ADR-0079); nil on agents.
 	SecretStores *secretstores.Service
+	// Procedures keeps procedures (#83, ADR-0081); nil on agents. UserPermissions looks up
+	// the owner of a procedure that runs by itself.
+	Procedures      *procedures.Service
+	UserPermissions UserPermissions
 	// Local serves this server's API in process, without authentication, for work the server
 	// does itself on several environments (group deploys, #104); nil disables that work. The
 	// acting user is passed in the agent forwarding headers.
@@ -153,6 +158,7 @@ func (h *Handler) Routes(r chi.Router, g *authz.Guard) {
 	h.gitopsRoutes(r, g)
 	h.deployPolicyRoutes(r, g)
 	h.secretStoreRoutes(r, g)
+	h.procedureRoutes(r, g)
 	r.Route("/environments/{env}", func(r chi.Router) {
 		r.Use(h.resolveEnv)
 		h.environmentSelfRoutes(r, g)

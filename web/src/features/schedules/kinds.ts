@@ -25,6 +25,7 @@ export const kindLabels: Record<ScheduleKind, string> = {
   "images.scan": "Scan images for vulnerabilities",
   "host.script": "Script on the host",
   "stacks.git-backup": "Back up stacks to Git",
+  "procedure.run": "Run a procedure",
 };
 
 /** Kinds that run on a stack or container named in target. */
@@ -41,7 +42,7 @@ export const targetKinds: ScheduleKind[] = [
 
 /** Kinds that run in an environment. */
 export function needsEnvironment(kind: ScheduleKind): boolean {
-  return kind !== "backup" && kind !== "stacks.git-backup";
+  return kind !== "backup" && kind !== "stacks.git-backup" && kind !== "procedure.run";
 }
 
 /**

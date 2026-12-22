@@ -233,6 +233,20 @@ type Passkey struct {
 	LastUsedAt   sql.NullInt64
 }
 
+type Procedure struct {
+	ID          int64
+	Name        string
+	Description string
+	Stages      string
+	OwnerID     sql.NullInt64
+	Owner       string
+	CreatedAt   int64
+	UpdatedAt   int64
+	LastRunAt   int64
+	LastStatus  string
+	LastJob     string
+}
+
 type Role struct {
 	Name        string
 	Description string

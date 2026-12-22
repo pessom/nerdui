@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"io/fs"
@@ -38,6 +39,7 @@ import (
 	"github.com/pessom/nerdui/internal/httpjson"
 	"github.com/pessom/nerdui/internal/jobs"
 	"github.com/pessom/nerdui/internal/notify"
+	"github.com/pessom/nerdui/internal/procedures"
 	"github.com/pessom/nerdui/internal/proxy"
 	"github.com/pessom/nerdui/internal/runtime"
 	"github.com/pessom/nerdui/internal/scans"
@@ -126,6 +128,8 @@ type Config struct {
 	Policies *deploypolicy.Service
 	// SecretStores are the external secret stores (ADR-0079).
 	SecretStores *secretstores.Service
+	// Procedures are the stored procedures (#83, ADR-0081); nil on agents.
+	Procedures *procedures.Service
 	// Configs keeps the configs of hosts (#106, ADR-0072); nil disables them. ConfigsDir is
 	// where this host keeps the configs delivered to it; empty disables writing them.
 	Configs    *configs.Service
@@ -209,7 +213,8 @@ func New(cfg Config) http.Handler {
 		VolumeBackups: cfg.VolumeBackups, Templates: cfg.Templates,
 		HostMetrics: cfg.HostMetrics, BuildDir: cfg.BuildDir,
 		EnvStore: cfg.EnvStore, Groups: cfg.EnvGroups, Policies: cfg.Policies, SecretStores: cfg.SecretStores, RunScript: cfg.RunScript,
-		Configs: cfg.Configs, ConfigsDir: configs.Dir{Path: cfg.ConfigsDir}, AgentKeys: cfg.AgentKeys, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
+		Procedures: cfg.Procedures,
+		Configs:    cfg.Configs, ConfigsDir: configs.Dir{Path: cfg.ConfigsDir}, AgentKeys: cfg.AgentKeys, Agents: cfg.Agents, Fingerprint: cfg.Fingerprint,
 	}
 	if cfg.Agent {
 		// The server checked the user's permissions; it says whether they include host:exec.
@@ -249,6 +254,28 @@ func New(cfg Config) http.Handler {
 			}
 			_, _, err = handler.PublishStacks(ctx, api.StackRepo{Options: opts, Branch: o.RepoBranch, Path: o.RepoPath}, now, out)
 			return err
+		}
+	}
+	// Procedures (#83): scheduled and webhook runs act as their owner, with the owner's
+	// permissions at the time.
+	if cfg.Procedures != nil && cfg.Auth != nil {
+		authSvc := cfg.Auth
+		handler.UserPermissions = func(ctx context.Context, id int64) (string, []authz.Action, error) {
+			u, err := authSvc.GetUser(ctx, id)
+			if err != nil {
+				return "", nil, err
+			}
+			if u.Disabled {
+				return "", nil, fmt.Errorf("user %s is disabled", u.Username)
+			}
+			perms, err := authSvc.RolePermissions(ctx, u.Role)
+			return u.Username, perms, err
+		}
+		if cfg.Schedules != nil {
+			cfg.Schedules.RunProcedure = handler.RunProcedure
+		}
+		if cfg.Webhooks != nil {
+			cfg.Webhooks.RunProcedure = handler.RunProcedure
 		}
 	}
 	// The server's own calls of its API (group deploys, #104) are authorized already.

@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +33,9 @@ import (
 const (
 	KindStack     = "stack"
 	KindContainer = "container"
+	// KindProcedure runs a procedure (#83, ADR-0081) as its owner; target is its ID, there is
+	// no environment, and the action is run.
+	KindProcedure = "procedure"
 
 	// ActionRedeploy pulls images and recreates: compose pull + up for a stack, pull and
 	// recreate with the same settings for a container.
@@ -41,6 +45,8 @@ const (
 	// ActionStart and ActionStop start and stop as is; schedules use them (#23), webhooks do not.
 	ActionStart = "start"
 	ActionStop  = "stop"
+	// ActionRun runs a procedure.
+	ActionRun = "run"
 )
 
 // Store is the database of webhooks; *db.Queries of the write connection implements it.
@@ -80,6 +86,8 @@ type Service struct {
 	// TokenPrefix starts every new token. An agent sets it to its environment ID and a dot, so
 	// that the server knows where to forward a call (ADR-0062).
 	TokenPrefix string
+	// RunProcedure starts a procedure's run as its owner; nil: procedure webhooks fail.
+	RunProcedure func(ctx context.Context, id int64, trigger string) (jobs.Job, error)
 }
 
 func (s *Service) now() time.Time {
@@ -140,6 +148,16 @@ func (s *Service) validate(in *Input) error {
 	if in.Name == "" || len(in.Name) > 100 {
 		return bad("name must be 1 to 100 characters")
 	}
+	if in.TargetKind == KindProcedure {
+		if s.RunProcedure == nil {
+			return bad("procedures are not available here")
+		}
+		if id, err := strconv.ParseInt(in.Target, 10, 64); err != nil || id <= 0 {
+			return bad("choose a procedure")
+		}
+		in.Environment, in.Namespace, in.Action = "", "", ActionRun
+		return nil
+	}
 	if _, ok := s.Environments.Get(in.Environment); !ok {
 		return bad("unknown environment %q", in.Environment)
 	}
@@ -156,7 +174,7 @@ func (s *Service) validate(in *Input) error {
 			return bad("container name: %v", err)
 		}
 	default:
-		return bad("targetKind must be %s or %s", KindStack, KindContainer)
+		return bad("targetKind must be %s, %s or %s", KindStack, KindContainer, KindProcedure)
 	}
 	if in.Action != ActionRedeploy && in.Action != ActionRestart {
 		return bad("action must be %s or %s", ActionRedeploy, ActionRestart)
@@ -300,6 +318,13 @@ func (s *Service) Call(ctx context.Context, token string) (Webhook, jobs.Job, er
 }
 
 func (s *Service) start(ctx context.Context, w db.Webhook) (jobs.Job, error) {
+	if w.TargetKind == KindProcedure {
+		if s.RunProcedure == nil {
+			return jobs.Job{}, fmt.Errorf("%w: procedures are not available", errdefs.ErrNotImplemented)
+		}
+		id, _ := strconv.ParseInt(w.Target, 10, 64)
+		return s.RunProcedure(ctx, id, "webhook "+w.Name)
+	}
 	return s.StartAction(ctx, Action{
 		Environment: w.Environment, Namespace: w.Namespace, TargetKind: w.TargetKind, Target: w.Target,
 		Action: w.Action, User: "webhook " + w.Name, Label: "webhook " + w.Name,
