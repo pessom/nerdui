@@ -8094,11 +8094,11 @@ components:
       required: [kind]
       additionalProperties: false
       description: |
-        One operation. Every kind but notify works on `environment` or on every environment of
-        `group`. stack and container take a name or pattern (`web-*`) in `target`.
+        One operation. Every kind but notify and script works on `environment` or on every
+        environment of `group`. stack and container take a name or pattern (`web-*`) in `target`.
       properties:
         name: { type: string, maxLength: 100 }
-        kind: { type: string, enum: [stack, container, image.pull, image.build, host.script, notify] }
+        kind: { type: string, enum: [stack, container, image.pull, image.build, host.script, notify, script] }
         disabled: { type: boolean }
         continueOnError: { type: boolean, description: The procedure goes on when this step fails }
         environment: { type: string }
@@ -8110,8 +8110,15 @@ components:
           description: "stack: up, down, start, stop, restart, pull, redeploy (pull and recreate) or git-pull (pull a Git stack and redeploy); container: start, stop, restart or redeploy"
         reference: { type: string, description: "image.pull: image reference" }
         build: { type: object, additionalProperties: true, description: "image.build: a build request with source dockerfile or git, as for POST /images/build" }
-        script: { type: string, description: "host.script: shell script (host:exec)" }
-        timeout: { type: integer, description: "host.script: seconds" }
+        script:
+          type: string
+          description: |
+            host.script: a shell script (host:exec). script: JavaScript (#84, ADR-0082) with
+            `nerdui.get|post|put|patch|delete(path, body)` (paths relative to /api/v1),
+            `nerdui.wait(job)`, `nerdui.run(method, path, body)`, `nerdui.sleep(ms)` and
+            `log(...)`; each call is checked against the permissions of the run's user, and
+            users, settings, environments and the audit log are never available.
+        timeout: { type: integer, description: "host.script and script: seconds (script: 600 by default)" }
         title: { type: string, description: "notify" }
         message: { type: string, description: "notify" }
         severity: { type: string, enum: [info, warning, critical] }

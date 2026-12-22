@@ -27,10 +27,12 @@ endif
 # Dependency licenses compatible with AGPL-3.0-only that may be linked into nerdui.
 GO_LICENSES      := go run github.com/google/go-licenses/v2@v2.0.1
 ALLOWED_GO_LIC   := Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,MIT,MPL-2.0
-# Modules whose license file go-licenses cannot classify, reviewed by hand; `make licenses`
+# Packages whose license file go-licenses cannot classify, reviewed by hand; `make licenses`
 # copies their license texts into third_party.
 #   github.com/multiformats/go-base36: Apache-2.0 OR MIT (LICENSE.md, "Permissive License Stack")
-GO_LIC_MANUAL    := github.com/multiformats/go-base36
+#   github.com/dop251/goja/ftoa: Lucent's dtoa license (LICENSE_LUCENE), permissive: keep the
+#     notice, no other condition (#84)
+GO_LIC_MANUAL    := github.com/multiformats/go-base36 github.com/dop251/goja/ftoa
 ALLOWED_NPM_LIC  := MIT;ISC;Apache-2.0;BSD-2-Clause;BSD-3-Clause;0BSD;Unlicense;MIT OR CC0-1.0
 THIRD_PARTY_DIR  := third_party
 
@@ -149,7 +151,7 @@ licenses: ## Collect third-party licenses and notices into third_party/
 		--save_path=$(THIRD_PARTY_DIR)/go
 	for m in $(GO_LIC_MANUAL); do \
 		mkdir -p $(THIRD_PARTY_DIR)/go/$$m && \
-		cp "$$(go list -m -f '{{.Dir}}' $$m)"/LICENSE* $(THIRD_PARTY_DIR)/go/$$m/; \
+		cp "$$(go list -f '{{.Dir}}' $$m)"/LICENSE* $(THIRD_PARTY_DIR)/go/$$m/; \
 	done
 	cd web && npx license-checker-rseidelsohn --production --excludePrivatePackages \
 		--plainVertical --out ../$(THIRD_PARTY_DIR)/web-licenses.txt

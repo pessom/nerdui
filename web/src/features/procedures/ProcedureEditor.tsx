@@ -7,7 +7,9 @@ import {
   Button,
   Card,
   Checkbox,
+  Code,
   Group,
+  Loader,
   Modal,
   NumberInput,
   Paper,
@@ -24,7 +26,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 import { api, unwrap } from "../../api/client";
 import { environmentGroupsQuery, environmentsQuery } from "../../api/queries";
 import {
@@ -43,6 +45,7 @@ const kindLabels: Record<StepKind, string> = {
   "image.build": "Build an image",
   "host.script": "Script on the host",
   notify: "Notify",
+  script: "Script (JavaScript)",
 };
 
 const stackActions = [
@@ -78,8 +81,20 @@ function newStep(kind: StepKind, env: string): ProcedureStep {
       return { kind, environment: env, script: "" };
     case "notify":
       return { kind, title: "", severity: "info" };
+    case "script":
+      return { kind, script: scriptExample };
   }
 }
+
+const scriptExample = `// Calls run as the user the procedure runs for. For example:
+const { stacks } = nerdui.get("environments/local/stacks");
+for (const s of stacks.filter((s) => s.name.startsWith("web"))) {
+  nerdui.run("POST", \`environments/local/stacks/\${s.name}/up\`, { pull: true });
+  log("redeployed", s.name);
+}
+`;
+
+const ScriptEditor = lazy(() => import("./ScriptEditor"));
 
 type Build = {
   source?: string;
@@ -353,7 +368,7 @@ function StepEditor({
             </Tooltip>
           )}
         </Group>
-        {step.kind !== "notify" && (
+        {step.kind !== "notify" && step.kind !== "script" && (
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
             <SegmentedControl
               size="xs"
@@ -512,6 +527,36 @@ function StepEditor({
               onChange={(v) => onChange({ timeout: typeof v === "number" ? v : undefined })}
             />
           </Group>
+        )}
+        {step.kind === "script" && (
+          <Stack gap={4}>
+            <Text size="sm" fw={500}>
+              Script
+            </Text>
+            <Text size="xs" c="dimmed">
+              JavaScript with <Code>nerdui.get/post/put/patch/delete(path, body)</Code> (paths under
+              /api/v1), <Code>nerdui.wait(job)</Code>, <Code>nerdui.run(method, path, body)</Code>,{" "}
+              <Code>nerdui.sleep(ms)</Code> and <Code>log(…)</Code>. Each call needs the permissions
+              of the user the procedure runs for; users, settings and environments are never
+              available. Press Ctrl+Space for completions.
+            </Text>
+            <Suspense fallback={<Loader size="sm" />}>
+              <ScriptEditor
+                label={`${label}: script`}
+                value={step.script ?? ""}
+                onChange={(v) => onChange({ script: v })}
+              />
+            </Suspense>
+            <NumberInput
+              label="Timeout, seconds"
+              description="600 by default"
+              min={0}
+              max={86400}
+              maw={220}
+              value={step.timeout ?? ""}
+              onChange={(v) => onChange({ timeout: typeof v === "number" ? v : undefined })}
+            />
+          </Stack>
         )}
         {step.kind === "notify" && (
           <SimpleGrid cols={{ base: 1, sm: 2 }}>

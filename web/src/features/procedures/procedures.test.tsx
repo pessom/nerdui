@@ -118,4 +118,37 @@ describe("procedures", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText(/may not stacks:deploy/)).toBeInTheDocument();
   });
+
+  it("adds a script step with the script editor", async () => {
+    const { calls } = fakeApi({
+      ...signedIn,
+      ...groups,
+      "GET /api/v1/procedures": () => json(200, { procedures: [] }),
+      "POST /api/v1/procedures": (c) => json(201, { ...release, ...(c.body as object), id: 5 }),
+    });
+    renderApp("/procedures");
+    fireEvent.click(await screen.findByRole("button", { name: "New procedure" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/^Name( \*)?$/), { target: { value: "ops" } });
+    const kind = within(dialog).getByLabelText("Step 1.1: kind");
+    fireEvent.click(kind);
+    const listbox = await waitFor(() => {
+      const el = document.getElementById(kind.getAttribute("aria-controls") ?? "");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    fireEvent.click(within(listbox).getByText("Script (JavaScript)"));
+    const editor = await within(dialog).findByRole("textbox", { name: "Step 1.1: script" });
+    expect(editor.textContent).toContain('nerdui.get("environments/local/stacks")');
+    expect(within(dialog).queryByLabelText("Environment")).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const body = calls.find((c) => c.method === "POST" && c.path === "/api/v1/procedures")
+      ?.body as { stages: { steps: { kind: string; script: string; environment?: string }[] }[] };
+    const step = body.stages[0]!.steps[0]!;
+    expect(step.kind).toBe("script");
+    expect(step.script).toContain("nerdui.run(");
+    expect(step.environment).toBeUndefined();
+  });
 });

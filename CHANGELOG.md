@@ -9,6 +9,11 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- Action scripts (#84, ADR-0082): a *Script* step of procedures runs JavaScript with a client of
+  the API (`nerdui.get/post/…`, `nerdui.wait`, `nerdui.run`, `log`), written in an editor with
+  completions. Each call is checked against the permissions of the user the procedure runs for;
+  users, settings, environments and the audit log are never available to scripts.
+
 - Procedures (#83, ADR-0081): stored chains of stages whose steps run at the same time — stack
   and container operations by name or pattern, image pulls and builds, scripts on hosts and
   notifications — on one environment or every environment of a group. Run them from the new

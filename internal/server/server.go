@@ -285,6 +285,19 @@ func New(cfg Config) http.Handler {
 		handler.Routes(r, authz.NewGuard(allowAll{}, auth.SubjectFromRequest, cfg.Logger))
 	})
 	handler.Local = local
+	// Action scripts (#84, ADR-0082) call the API as their run's user, with its permissions.
+	handler.ScriptLocal = func(allow func(authz.Action) bool) http.Handler {
+		r := chi.NewRouter()
+		r.Route("/api/v1", func(r chi.Router) {
+			r.Use(forwardedPrincipal, func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					next.ServeHTTP(w, req.WithContext(api.WithScriptScope(req.Context(), allow)))
+				})
+			})
+			handler.Routes(r, authz.NewGuard(allowOnly(allow), auth.SubjectFromRequest, cfg.Logger))
+		})
+		return r
+	}
 	if cfg.Background != nil {
 		go handler.RunGitOps(cfg.Background)
 	}
@@ -462,6 +475,16 @@ func redactPath(p string) string {
 		}
 	}
 	return p
+}
+
+// allowOnly authorizes the actions allow allows: action scripts (ADR-0082).
+type allowOnly func(authz.Action) bool
+
+func (f allowOnly) Authorize(_ context.Context, _ authz.Subject, a authz.Action, _ authz.Resource) error {
+	if !f(a) {
+		return fmt.Errorf("%w: a script of this user may not %s", authz.ErrForbidden, a)
+	}
+	return nil
 }
 
 // allowAll authorizes everything: in agent mode the server has authorized each request.

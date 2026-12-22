@@ -182,3 +182,91 @@ func TestProcedures(t *testing.T) {
 		t.Errorf("webhook after the owner lost a permission = %d %v", code, called)
 	}
 }
+
+// TestProcedureScripts: a script step calls the API as the run's user, with that user's
+// permissions and never administration (#84, ADR-0082).
+func TestProcedureScripts(t *testing.T) {
+	ctx := context.Background()
+	compose := &recordCompose{}
+	envs := environment.NewRegistry(environment.Local(deployRuntime{compose: compose}, "default"))
+	manager := jobs.NewManager()
+	srv := newTestServer(t, Config{
+		Environments: envs, Jobs: manager,
+		Stacks:     &stacks.Service{Dir: t.TempDir()},
+		Procedures: &procedures.Service{},
+	})
+	_, admin, err := lastAuth.Login(ctx, "admin", testPassword, auth.Client{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lastAuth.CreateRole(ctx, func(authz.Action) bool { return true }, "scripter", "",
+		[]authz.Action{authz.ProceduresRead, authz.ProceduresWrite, authz.ProceduresRun, authz.StacksRead}); err != nil {
+		t.Fatal(err)
+	}
+	hash, _ := auth.HashPassword(testPassword, auth.Argon2Params{Memory: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32})
+	if _, err := lastStore.Write().CreateUser(ctx, db.CreateUserParams{Username: "sam", PasswordHash: hash, Role: "scripter", Now: time.Now().Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	_, sam, err := lastAuth.Login(ctx, "sam", testPassword, auth.Client{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out := apiCall(ctx, t, srv.URL, admin, http.MethodPost, "/api/v1/environments/local/stacks",
+		map[string]any{"name": "web", "compose": "services:\n  web:\n    image: nginx\n"}); code != http.StatusCreated {
+		t.Fatalf("create stack = %d %v", code, out)
+	}
+	script := `
+		const stacks = nerdui.get("environments/local/stacks").stacks;
+		log("stacks:", stacks.map(s => s.name).join(","));
+		try {
+			nerdui.post("schedules", { name: "x", kind: "prune", cron: "@daily" });
+			log("settings: allowed");
+		} catch (e) { log("settings: refused"); }
+		nerdui.run("POST", "environments/local/stacks/web/up", {});
+		log("deployed");
+	`
+	save := func(is auth.Issued, name string) string {
+		t.Helper()
+		code, p := apiCall(ctx, t, srv.URL, is, http.MethodPost, "/api/v1/procedures", map[string]any{
+			"name": name, "stages": []map[string]any{{"steps": []map[string]any{{"kind": "script", "script": script}}}},
+		})
+		if code != http.StatusCreated {
+			t.Fatalf("save %s = %d %v", name, code, p)
+		}
+		return fmt.Sprint(p["id"])
+	}
+	run := func(is auth.Issued, id string) (map[string]any, string) {
+		t.Helper()
+		code, out := apiCall(ctx, t, srv.URL, is, http.MethodPost, "/api/v1/procedures/"+id+"/run", nil)
+		if code != http.StatusAccepted {
+			t.Fatalf("run = %d %v", code, out)
+		}
+		jobID := out["job"].(map[string]any)["id"].(string)
+		deadline := time.Now().Add(20 * time.Second)
+		for {
+			j, ok := manager.Get(jobID)
+			if ok && j.Done() {
+				o, _ := manager.Output(jobID)
+				return map[string]any{"status": j.Status}, o
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("job still running")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+
+	// The admin's script deploys, but may not change settings.
+	j, out := run(admin, save(admin, "admin script"))
+	if j["status"] != "succeeded" || !strings.Contains(out, "stacks: web") || !strings.Contains(out, "settings: refused") || !strings.Contains(out, "deployed") {
+		t.Errorf("admin script = %v\n%s", j, out)
+	}
+	if !strings.Contains(compose.recorded(), "default/web:up") {
+		t.Errorf("compose = %q", compose.recorded())
+	}
+	// sam may read stacks but not deploy: the script fails at the deploy.
+	j, out = run(sam, save(sam, "sam script"))
+	if j["status"] != "failed" || !strings.Contains(out, "stacks: web") || !strings.Contains(out, "stacks:deploy") || strings.Contains(out, "deployed") {
+		t.Errorf("sam script = %v\n%s", j, out)
+	}
+}
