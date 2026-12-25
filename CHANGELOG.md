@@ -7,17 +7,27 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.7.0-rc.1] - 2026-12-26
+
+First release candidate of 0.7, for automation; it includes everything of 0.6.0-rc.1, which is
+not released as 0.6.0 separately. Highlights:
+
+- `nerduictl`, a command-line client for Linux, macOS and Windows with browser sign-in;
+- procedures: chains of deploys, restarts, pulls, builds, host scripts and notifications, run by
+  hand, on schedules or from webhooks, and JavaScript action scripts as their steps;
+- sign-in with GitHub (organization or team members).
+
+Upgrading from 0.3.x: read the upgrade notes of 0.6.0-rc.1, 0.5.0-rc.1 and 0.4.0-rc.1 below too.
+
 ### Added
 
 - Sign-in with GitHub and GitHub Enterprise Server (ADR-0083): a *GitHub* provider in Server
   settings → Single sign-on. Members of the chosen organization or team sign in and get an
   account named after their GitHub login; accounts are linked by the GitHub user ID.
-
 - Action scripts (#84, ADR-0082): a *Script* step of procedures runs JavaScript with a client of
   the API (`nerdui.get/post/…`, `nerdui.wait`, `nerdui.run`, `log`), written in an editor with
   completions. Each call is checked against the permissions of the user the procedure runs for;
   users, settings, environments and the audit log are never available to scripts.
-
 - Procedures (#83, ADR-0081): stored chains of stages whose steps run at the same time — stack
   and container operations by name or pattern, image pulls and builds, scripts on hosts and
   notifications — on one environment or every environment of a group. Run them from the new
@@ -37,6 +47,11 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 - Database migration 33 (procedures; rebuilds the schedules and webhooks tables) is applied on
   start, with a backup.
 - Custom roles do not get the new procedures permissions: add them where wanted.
+
+### Changed
+
+- Dependencies updated: golang.org/x/crypto 0.62.0, golang.org/x/net 0.65.0, go-git 5.19.5 and
+  others. No open security alerts; govulncheck and npm audit report nothing.
 
 ### Fixed
 
@@ -1025,7 +1040,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.6.0-rc.1...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.7.0-rc.1...HEAD
+[0.7.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.6.0-rc.1...v0.7.0-rc.1
 [0.6.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.5.0-rc.1...v0.6.0-rc.1
 [0.5.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.4.0-rc.1...v0.5.0-rc.1
 [0.4.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.3.0...v0.4.0-rc.1
