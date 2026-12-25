@@ -152,6 +152,29 @@ describe("single sign-on", () => {
       expect(body).not.toHaveProperty("clientSecret");
     });
 
+    it("switches to GitHub: an organization or team instead of claims", async () => {
+      const { card, calls } = await openCard();
+      await choose(card, "GitHub");
+      expect(within(card).getByRole("textbox", { name: /GitHub URL/ })).toHaveValue(
+        "https://github.com",
+      );
+      expect(
+        within(card).queryByRole("textbox", { name: /Username claim/ }),
+      ).not.toBeInTheDocument();
+      expect(within(card).queryByRole("textbox", { name: /Groups claim/ })).not.toBeInTheDocument();
+      fireEvent.change(within(card).getByRole("textbox", { name: /Organization or team/ }), {
+        target: { value: "acme/ops" },
+      });
+      fireEvent.click(within(card).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toBeDefined());
+      expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({
+        provider: "github",
+        issuer: "https://github.com",
+        group: "acme/ops",
+        buttonLabel: "Sign in with GitHub",
+      });
+    });
+
     it("sets the username claim of a provider without usernames", async () => {
       const { card } = await openCard();
       await choose(card, "Google");

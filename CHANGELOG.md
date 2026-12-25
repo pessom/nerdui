@@ -9,6 +9,10 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ### Added
 
+- Sign-in with GitHub and GitHub Enterprise Server (ADR-0083): a *GitHub* provider in Server
+  settings → Single sign-on. Members of the chosen organization or team sign in and get an
+  account named after their GitHub login; accounts are linked by the GitHub user ID.
+
 - Action scripts (#84, ADR-0082): a *Script* step of procedures runs JavaScript with a client of
   the API (`nerdui.get/post/…`, `nerdui.wait`, `nerdui.run`, `log`), written in an editor with
   completions. Each call is checked against the permissions of the user the procedure runs for;

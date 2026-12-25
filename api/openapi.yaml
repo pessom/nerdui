@@ -7439,14 +7439,18 @@ components:
       type: object
       properties:
         enabled: { type: boolean }
-        issuer: { type: string, description: "Issuer URL, e.g. https://keycloak.example.com/realms/main" }
+        provider:
+          type: string
+          enum: [oidc, github]
+          description: "oidc (default): an OpenID Connect provider; github: GitHub or GitHub Enterprise Server over OAuth 2.0, which needs group (ADR-0083)"
+        issuer: { type: string, description: "Issuer URL, e.g. https://keycloak.example.com/realms/main; for github the GitHub Enterprise Server URL, empty for github.com" }
         clientId: { type: string }
         clientSecret: { type: string, writeOnly: true, description: Replaces the stored secret; "" removes it }
         hasClientSecret: { type: boolean, readOnly: true }
         scopes: { type: [array, "null"], items: { type: string }, description: "Besides openid; default profile, email (and groups with group)" }
         usernameClaim: { type: string, description: Default preferred_username }
         groupsClaim: { type: string, description: Default groups }
-        group: { type: string, description: "Required to sign in; its members without an account get one. Empty: only existing accounts" }
+        group: { type: string, description: "Required to sign in; its members without an account get one. Empty: only existing accounts. For github an organization (acme) or team (acme/ops), required" }
         role: { type: string, description: "Role of accounts created at the first sign-in; default viewer (admin for settings saved before roles)" }
         buttonLabel: { type: string, description: Default "Sign in with SSO" }
         redirectUrl: { type: string, description: Overrides the callback URL derived from the request }

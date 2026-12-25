@@ -54,7 +54,11 @@ var (
 // OIDCSettings configure the provider. The client secret is write-only: ClientSecret is never
 // returned, HasClientSecret tells whether one is stored. Keep in sync with api/openapi.yaml.
 type OIDCSettings struct {
-	Enabled  bool   `json:"enabled"`
+	Enabled bool `json:"enabled"`
+	// Provider is oidc (an OpenID Connect provider, the default) or github (ADR-0083).
+	Provider string `json:"provider,omitempty"`
+	// Issuer is the OpenID Connect issuer; for GitHub, the URL of GitHub Enterprise Server or
+	// empty for github.com.
 	Issuer   string `json:"issuer"`
 	ClientID string `json:"clientId"`
 	// ClientSecret replaces the stored secret when set; "" removes it (public clients).
@@ -84,6 +88,14 @@ type storedOIDC struct {
 }
 
 func (c OIDCSettings) withDefaults() OIDCSettings {
+	if c.github() {
+		if c.Issuer == "" {
+			c.Issuer = githubDefaultURL
+		}
+		if c.ButtonLabel == "" {
+			c.ButtonLabel = "Sign in with GitHub"
+		}
+	}
 	if c.UsernameClaim == "" {
 		c.UsernameClaim = "preferred_username"
 	}
@@ -97,6 +109,16 @@ func (c OIDCSettings) withDefaults() OIDCSettings {
 }
 
 func (c OIDCSettings) scopes() []string {
+	if c.github() {
+		if len(c.Scopes) > 0 {
+			return c.Scopes
+		}
+		// Organizations and teams the user belongs to need read:org.
+		if c.Group != "" {
+			return []string{"read:user", "read:org"}
+		}
+		return []string{"read:user"}
+	}
 	scopes := []string{oidc.ScopeOpenID}
 	extra := c.Scopes
 	if len(extra) == 0 {
@@ -129,7 +151,26 @@ func (c OIDCSettings) validate() error {
 			return fmt.Errorf("%w: the redirect URL must be an http(s) URL", ErrInvalidOIDC)
 		}
 	}
+	if c.Provider != "" && c.Provider != ProviderOIDC && c.Provider != ProviderGitHub {
+		return fmt.Errorf("%w: provider must be %s or %s", ErrInvalidOIDC, ProviderOIDC, ProviderGitHub)
+	}
 	if !c.Enabled {
+		return nil
+	}
+	if c.github() {
+		// GitHub users can rename themselves and take a freed login: only members of an
+		// organization or team, which its owners control, may sign in (ADR-0083).
+		if c.Group == "" {
+			return fmt.Errorf("%w: GitHub needs an organization or team (org/team) in Group", ErrInvalidOIDC)
+		}
+		if c.Issuer != "" {
+			if u, err := url.Parse(c.Issuer); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+				return fmt.Errorf("%w: the GitHub URL must be an http(s) URL", ErrInvalidOIDC)
+			}
+		}
+		if c.ClientID == "" {
+			return fmt.Errorf("%w: the client ID is required", ErrInvalidOIDC)
+		}
 		return nil
 	}
 	if u, err := url.Parse(c.Issuer); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
@@ -192,6 +233,13 @@ func (s *Service) SetOIDCSettings(ctx context.Context, c OIDCSettings) (OIDCSett
 	c.Issuer = strings.TrimRight(strings.TrimSpace(c.Issuer), "/")
 	c.ClientID = strings.TrimSpace(c.ClientID)
 	c.Group = strings.TrimSpace(c.Group)
+	if c.Provider = strings.ToLower(strings.TrimSpace(c.Provider)); c.Provider == ProviderOIDC {
+		c.Provider = ""
+	}
+	if c.github() {
+		// GitHub names are case-insensitive; organizations and teams are compared in lower case.
+		c.Group = strings.ToLower(c.Group)
+	}
 	c.RedirectURL = strings.TrimSpace(c.RedirectURL)
 	if c.Role = strings.TrimSpace(c.Role); c.Role == "" {
 		c.Role = authz.RoleViewer
@@ -216,7 +264,7 @@ func (s *Service) SetOIDCSettings(ctx context.Context, c OIDCSettings) (OIDCSett
 			}
 		}
 	}
-	if c.Enabled {
+	if c.Enabled && !c.github() {
 		dctx, cancel := context.WithTimeout(ctx, oidcDiscoveryTTL)
 		defer cancel()
 		if _, err := s.oidcProvider(dctx, c.Issuer, true); err != nil {
@@ -259,6 +307,11 @@ func (s *Service) oidcContext(ctx context.Context) context.Context {
 
 // oauth2Config builds the OAuth 2.0 client of the settings.
 func (s *Service) oauth2Config(st storedOIDC, p *oidc.Provider, callback string) (*oauth2.Config, error) {
+	return s.oauth2ConfigFor(st, p.Endpoint(), callback)
+}
+
+// oauth2ConfigFor builds the OAuth 2.0 client of the settings for an endpoint.
+func (s *Service) oauth2ConfigFor(st storedOIDC, endpoint oauth2.Endpoint, callback string) (*oauth2.Config, error) {
 	secret := ""
 	if st.SealedSecret != "" {
 		if s.opts.Box == nil {
@@ -270,7 +323,7 @@ func (s *Service) oauth2Config(st storedOIDC, p *oidc.Provider, callback string)
 		}
 	}
 	return &oauth2.Config{
-		ClientID: st.ClientID, ClientSecret: secret, Endpoint: p.Endpoint(),
+		ClientID: st.ClientID, ClientSecret: secret, Endpoint: endpoint,
 		RedirectURL: callback, Scopes: st.withDefaults().scopes(),
 	}, nil
 }
@@ -289,11 +342,17 @@ func (s *Service) OIDCStart(ctx context.Context, redirect, callback string) (aut
 	if st.RedirectURL != "" {
 		callback = st.RedirectURL
 	}
-	p, err := s.oidcProvider(ctx, st.Issuer, false)
-	if err != nil {
-		return "", "", fmt.Errorf("single sign-on provider: %w", err)
+	var cfg *oauth2.Config
+	if st.github() {
+		endpoint, _ := githubEndpoints(st.withDefaults().Issuer)
+		cfg, err = s.oauth2ConfigFor(st, endpoint, callback)
+	} else {
+		var p *oidc.Provider
+		if p, err = s.oidcProvider(ctx, st.Issuer, false); err != nil {
+			return "", "", fmt.Errorf("single sign-on provider: %w", err)
+		}
+		cfg, err = s.oauth2Config(st, p, callback)
 	}
-	cfg, err := s.oauth2Config(st, p, callback)
 	if err != nil {
 		return "", "", err
 	}
@@ -314,6 +373,9 @@ func (s *Service) OIDCStart(ctx context.Context, redirect, callback string) (aut
 	}
 	s.oidc.pending[state] = pendingLogin{nonce: nonce, verifier: verifier, redirect: redirect, callback: callback, created: now}
 	s.oidc.mu.Unlock()
+	if st.github() {
+		return cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)), state, nil
+	}
 	return cfg.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), state, nil
 }
 
@@ -346,7 +408,12 @@ func (s *Service) OIDCFinish(ctx context.Context, cookieState, state, code strin
 	if !st.Enabled {
 		return User{}, Issued{}, pl.redirect, OIDCIdentity{}, ErrOIDCDisabled
 	}
-	id, err := s.oidcIdentity(ctx, st, pl, code)
+	var id OIDCIdentity
+	if st.github() {
+		id, err = s.githubIdentity(ctx, st, pl, code)
+	} else {
+		id, err = s.oidcIdentity(ctx, st, pl, code)
+	}
 	if err != nil {
 		return User{}, Issued{}, pl.redirect, OIDCIdentity{}, err
 	}

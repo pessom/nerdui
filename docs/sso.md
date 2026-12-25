@@ -1,7 +1,8 @@
-# Single sign-on (OpenID Connect)
+# Single sign-on (OpenID Connect, GitHub)
 
 nerdui can sign users in through an OpenID Connect provider: Keycloak, Authentik, Authelia,
-dex, Google and others (#76, ADR-0056). Passwords keep working as a fallback.
+dex, Google and others (#76, ADR-0056), or through GitHub (ADR-0083). Passwords keep working
+as a fallback.
 
 ## How accounts are matched
 
@@ -137,12 +138,29 @@ Every preset uses the scopes `openid` (always sent) plus the ones listed below.
   scopes `profile email groups`.
 - Client: a `staticClients` entry with the redirect URI in `redirectURIs` and a secret.
 
-### GitHub (not supported directly)
+### GitHub and GitHub Enterprise Server
 
-GitHub signs users in with plain OAuth 2.0, not OpenID Connect (no ID token and no discovery
-document), so nerdui cannot use it directly and there is no preset. Put an OpenID Connect
-bridge in front of it: dex with its GitHub connector (groups from GitHub organizations and
-teams), Authentik, or Keycloak with GitHub as an identity provider, and choose that one.
+GitHub signs users in with OAuth 2.0, not OpenID Connect; the *GitHub* presets switch the
+provider to GitHub (ADR-0083), and nerdui reads the user, their organizations and teams from
+GitHub's API.
+
+- Client: *Settings* (yours or, better, the organization's) → *Developer settings → OAuth Apps
+  → New OAuth App*, with the redirect URI from the card as the *Authorization callback URL*;
+  generate a client secret and enter the client ID and secret in nerdui.
+- **Organization or team** is required: `acme` for the members of an organization, `acme/ops`
+  for a team (its slug). Only its members can sign in; members without a nerdui account get
+  one named after their GitHub login, with the role of new accounts. GitHub logins can be
+  renamed and freed logins taken by someone else, so nerdui does not let just anyone with a
+  matching login in: membership is controlled by the organization's owners.
+- The first sign-in links the GitHub user (by its numeric ID) to the account with the same
+  login, if there is one; later sign-ins use the ID, so renaming the login keeps the account.
+- Scopes: `read:user read:org` by default (`read:org` to see private memberships). If the
+  organization restricts OAuth App access, an owner must approve the app for the organization
+  (*Organization settings → Third-party access*), or members' organizations stay hidden.
+- GitHub Enterprise Server: choose *GitHub Enterprise Server* and enter its URL, e.g.
+  `https://github.example.com`; nerdui uses `<url>/api/v3`.
+- nerdui's second factor is not asked for these sign-ins: require two-factor authentication in
+  the GitHub organization.
 
 ## Troubleshooting
 
