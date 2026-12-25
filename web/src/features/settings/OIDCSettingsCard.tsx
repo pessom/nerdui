@@ -53,7 +53,7 @@ export function OIDCSettingsCard() {
   return (
     <Paper withBorder p="md" component="section" aria-label="Single sign-on">
       <Stack gap="sm">
-        <Title order={3}>Single sign-on (OIDC)</Title>
+        <Title order={3}>Single sign-on (OIDC, GitHub)</Title>
         {settings.isError && <Alert color="red">{settings.error.message}</Alert>}
         {settings.data && <OIDCForm key={JSON.stringify(settings.data)} saved={settings.data} />}
       </Stack>
@@ -65,6 +65,7 @@ function OIDCForm({ saved }: { saved: Settings }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState({
     enabled: saved.enabled ?? false,
+    provider: saved.provider ?? "oidc",
     issuer: saved.issuer ?? "",
     clientId: saved.clientId ?? "",
     scopes: (saved.scopes ?? []).join(" "),
@@ -78,7 +79,7 @@ function OIDCForm({ saved }: { saved: Settings }) {
   // undefined keeps the stored secret.
   const [secret, setSecret] = useState<string>();
   // A provider preset (#99) fills the empty fields; fields with other values are only listed.
-  const [provider, setProvider] = useState("custom");
+  const [provider, setProvider] = useState(saved.provider === "github" ? "github" : "custom");
   const [conflicts, setConflicts] = useState<(keyof OIDCPresetFields)[]>([]);
   const issuerRef = useRef<HTMLInputElement>(null);
   const preset = oidcPresets.find((p) => p.id === provider);
@@ -95,10 +96,11 @@ function OIDCForm({ saved }: { saved: Settings }) {
     setProvider(id);
     const p = oidcPresets.find((x) => x.id === id);
     if (!p) {
+      setForm((f) => ({ ...f, provider: "oidc" }));
       setConflicts([]);
       return;
     }
-    const applied = applyPreset(form, p);
+    const applied = applyPreset({ ...form, provider: p.provider ?? "oidc" }, p);
     setForm(applied.form);
     setConflicts(applied.conflicts);
     selectPlaceholder(applied.form.issuer);
@@ -136,6 +138,7 @@ function OIDCForm({ saved }: { saved: Settings }) {
   });
 
   const callback = form.redirectUrl || saved.callbackUrl || "";
+  const github = form.provider === "github";
   return (
     <form
       onSubmit={(e) => {
@@ -174,7 +177,7 @@ function OIDCForm({ saved }: { saved: Settings }) {
           </Alert>
         )}
         <Switch
-          label="Sign in with an OpenID Connect provider"
+          label={github ? "Sign in with GitHub" : "Sign in with an OpenID Connect provider"}
           description="The sign-in page shows a button for it; passwords keep working. The provider checks the second factor of these sign-ins."
           checked={form.enabled}
           onChange={(e) => {
@@ -196,9 +199,10 @@ function OIDCForm({ saved }: { saved: Settings }) {
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <TextInput
             ref={issuerRef}
-            label="Issuer URL"
-            placeholder="https://keycloak.example.com/realms/main"
-            required={form.enabled}
+            label={github ? "GitHub URL" : "Issuer URL"}
+            description={github ? "github.com, or your GitHub Enterprise Server" : undefined}
+            placeholder={github ? "https://github.com" : "https://keycloak.example.com/realms/main"}
+            required={form.enabled && !github}
             error={
               placeholder &&
               `Replace ${form.issuer.slice(placeholder.start, placeholder.end)} with your value`
@@ -222,9 +226,14 @@ function OIDCForm({ saved }: { saved: Settings }) {
             onChange={(e) => setSecret(e.currentTarget.value || undefined)}
           />
           <TextInput
-            label="Group"
-            description="Required to sign in; members without an account get one. Empty: only existing accounts can sign in."
-            placeholder="nerdui-admins"
+            label={github ? "Organization or team" : "Group"}
+            description={
+              github
+                ? "Only its members can sign in, and they get an account: acme, or acme/ops for a team."
+                : "Required to sign in; members without an account get one. Empty: only existing accounts can sign in."
+            }
+            placeholder={github ? "acme/ops" : "nerdui-admins"}
+            required={form.enabled && github}
             value={form.group}
             onChange={set("group")}
           />
@@ -236,23 +245,29 @@ function OIDCForm({ saved }: { saved: Settings }) {
               onChange={(role) => setForm((f) => ({ ...f, role }))}
             />
           )}
-          <TextInput
-            label="Username claim"
-            description="Matched with nerdui usernames"
-            placeholder="preferred_username"
-            value={form.usernameClaim}
-            onChange={set("usernameClaim")}
-          />
-          <TextInput
-            label="Groups claim"
-            placeholder="groups"
-            value={form.groupsClaim}
-            onChange={set("groupsClaim")}
-          />
+          {!github && (
+            <TextInput
+              label="Username claim"
+              description="Matched with nerdui usernames"
+              placeholder="preferred_username"
+              value={form.usernameClaim}
+              onChange={set("usernameClaim")}
+            />
+          )}
+          {!github && (
+            <TextInput
+              label="Groups claim"
+              placeholder="groups"
+              value={form.groupsClaim}
+              onChange={set("groupsClaim")}
+            />
+          )}
           <TextInput
             label="Scopes"
-            description="Besides openid, separated by spaces"
-            placeholder={form.group ? "profile email groups" : "profile email"}
+            description={github ? "Separated by spaces" : "Besides openid, separated by spaces"}
+            placeholder={
+              github ? "read:user read:org" : form.group ? "profile email groups" : "profile email"
+            }
             value={form.scopes}
             onChange={set("scopes")}
           />

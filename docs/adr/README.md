@@ -91,3 +91,4 @@ We record significant architectural decisions as ADRs
 | 0080 | [Command-line client: nerduictl](0080-cli-client.md) | Accepted |
 | 0081 | [Procedures](0081-procedures.md) | Accepted |
 | 0082 | [Action scripts](0082-action-scripts.md) | Accepted |
+| 0083 | [Sign-in with GitHub](0083-github-sign-in.md) | Accepted |

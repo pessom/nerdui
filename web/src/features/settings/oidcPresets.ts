@@ -13,6 +13,8 @@ export interface OIDCPresetFields {
 export interface OIDCPreset {
   id: string;
   label: string;
+  /** The protocol: OpenID Connect (default) or GitHub's OAuth 2.0 (ADR-0083). */
+  provider?: "oidc" | "github";
   /** Values for the form; `<…>` in the issuer marks a part the administrator replaces. */
   fields: OIDCPresetFields;
   /** Where to create the client and what to watch for. */
@@ -21,10 +23,26 @@ export interface OIDCPreset {
 }
 
 /**
- * Settings of popular OpenID Connect providers (#99). nerdui speaks OpenID Connect only, so
- * GitHub, which signs users in with plain OAuth 2.0, is not here: front it with dex.
+ * Settings of popular single sign-on providers (#99): OpenID Connect providers, and GitHub,
+ * which signs users in with plain OAuth 2.0 (ADR-0083).
  */
 export const oidcPresets: OIDCPreset[] = [
+  {
+    id: "github",
+    label: "GitHub",
+    provider: "github",
+    fields: { issuer: "https://github.com", scopes: "", buttonLabel: "Sign in with GitHub" },
+    hint: "GitHub → Settings (yours or an organization's) → Developer settings → OAuth Apps → New OAuth App, with the redirect URI below as the authorization callback URL; generate a client secret. Enter an organization (acme) or a team (acme/ops) as the group: only its members can sign in, and they get an account named after their GitHub login. nerdui links the GitHub user ID, so a renamed login keeps its account.",
+    docs: "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app",
+  },
+  {
+    id: "github-enterprise",
+    label: "GitHub Enterprise Server",
+    provider: "github",
+    fields: { issuer: "https://<github-host>", scopes: "", buttonLabel: "Sign in with GitHub" },
+    hint: "Replace <github-host> with your GitHub Enterprise Server host. Create an OAuth App under Settings → Developer settings → OAuth Apps with the redirect URI below; enter an organization or team (org/team) as the group.",
+    docs: "https://docs.github.com/en/enterprise-server@latest/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app",
+  },
   {
     id: "google",
     label: "Google",

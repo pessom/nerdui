@@ -6108,7 +6108,12 @@ export interface components {
         };
         OIDCSettings: {
             enabled?: boolean;
-            /** @description Issuer URL, e.g. https://keycloak.example.com/realms/main */
+            /**
+             * @description oidc (default): an OpenID Connect provider; github: GitHub or GitHub Enterprise Server over OAuth 2.0, which needs group (ADR-0083)
+             * @enum {string}
+             */
+            provider?: "oidc" | "github";
+            /** @description Issuer URL, e.g. https://keycloak.example.com/realms/main; for github the GitHub Enterprise Server URL, empty for github.com */
             issuer?: string;
             clientId?: string;
             /** @description Replaces the stored secret; "" removes it */
@@ -6120,7 +6125,7 @@ export interface components {
             usernameClaim?: string;
             /** @description Default groups */
             groupsClaim?: string;
-            /** @description Required to sign in; its members without an account get one. Empty: only existing accounts */
+            /** @description Required to sign in; its members without an account get one. Empty: only existing accounts. For github an organization (acme) or team (acme/ops), required */
             group?: string;
             /** @description Role of accounts created at the first sign-in; default viewer (admin for settings saved before roles) */
             role?: string;
