@@ -7,6 +7,39 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
+Fourth stable release: fleets of hosts, GitOps, security and automation. It contains everything
+from the 0.4, 0.5, 0.6 and 0.7 pre-releases below (0.4.0, 0.5.0 and 0.6.0 were not released
+separately), with no changes since 0.7.0-rc.1:
+
+- fleets: environment tags and groups, deploys and scripts on a group, configs, agent key
+  rotation (0.4);
+- GitOps: scheduled backups of nerdui to S3 or a directory, change windows for Git stacks,
+  backups of stacks to Git, stacks as code (0.5);
+- security: allowed images, a permission for options that give power over the host, secrets
+  from Vault / OpenBao and Bitwarden (0.6);
+- automation: the `nerduictl` command-line client, procedures and JavaScript action scripts,
+  sign-in with GitHub (0.7).
+
+### Upgrade notes
+
+- From 0.3.x: database migrations 26 to 33 are applied on start, with a backup
+  (`nerdui.db.bak-v25-…`); an older nerdui does not start on the migrated database. The
+  upgrade from 0.3.0 was checked on a test host.
+- Upgrade the server and the agents together (same major.minor), and let every agent connect
+  once before changing the server's certificate: agents learn the server's identity key then.
+- Custom roles get none of the new permissions (`containers:privileged`, `procedures:*`): add
+  them where wanted. Callers without `containers:privileged` can no longer deploy privileged
+  options that are not already running.
+- Download the build matching the host's nerdctl minor (`nerdctl2.3` or `nerdctl2.4`).
+
+### Known limitations
+
+- Rootless containerd is not supported.
+- The container image is experimental (#145); install the binary with systemd.
+- One single sign-on provider at a time.
+
 ## [0.7.0-rc.1] - 2026-12-26
 
 First release candidate of 0.7, for automation; it includes everything of 0.6.0-rc.1, which is
@@ -1040,7 +1073,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.7.0-rc.1...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/pessom/nerdui/compare/v0.3.0...v0.7.0
 [0.7.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.6.0-rc.1...v0.7.0-rc.1
 [0.6.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.5.0-rc.1...v0.6.0-rc.1
 [0.5.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.4.0-rc.1...v0.5.0-rc.1
