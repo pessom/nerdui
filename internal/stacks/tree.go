@@ -241,6 +241,9 @@ func WritePath(def Definition, p string, content []byte, version string) (PathFi
 	if err := writeAtomicRoot(root, p, content, mode); err != nil {
 		return PathFile{}, fmt.Errorf("write %s: %w", p, err)
 	}
+	if err := shareKept(def); err != nil {
+		return PathFile{}, fmt.Errorf("share the files of %s: %w", def.Name, err)
+	}
 	return PathFile{Path: p, Content: string(content), Version: Version(content), Exists: true, Size: int64(len(content))}, nil
 }
 

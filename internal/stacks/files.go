@@ -124,6 +124,9 @@ func WriteFile(def Definition, kind string, content []byte, version string) (Sta
 	if err := writeAtomic(path, content, mode); err != nil {
 		return StackFile{}, fmt.Errorf("write %s: %w", cur.Name, err)
 	}
+	if err := shareKept(def); err != nil {
+		return StackFile{}, fmt.Errorf("share the files of %s: %w", def.Name, err)
+	}
 	return StackFile{Kind: kind, Name: cur.Name, Content: string(content), Version: Version(content), Exists: true}, nil
 }
 
@@ -197,6 +200,10 @@ func (s *Service) Create(ctx context.Context, name string, compose []byte) (Defi
 	if err := writeAtomic(filepath.Join(dir, "compose.yaml"), compose, 0o640); err != nil {
 		_ = os.RemoveAll(dir)
 		return Definition{}, fmt.Errorf("write compose.yaml: %w", err)
+	}
+	if err := ShareFiles(dir); err != nil {
+		_ = os.RemoveAll(dir)
+		return Definition{}, fmt.Errorf("share %s: %w", dir, err)
 	}
 	return Definition{Name: name, Dir: dir, File: "compose.yaml", Mode: ModeManaged}, nil
 }

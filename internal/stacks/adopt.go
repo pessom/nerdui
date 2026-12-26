@@ -239,6 +239,9 @@ func (s *Service) copyProject(dir, name string, files []string) (string, error) 
 	if err := os.Rename(tmp, target); err != nil {
 		return "", fmt.Errorf("move into %s: %w", target, err)
 	}
+	if err := ShareFiles(target); err != nil {
+		return "", fmt.Errorf("share %s: %w", target, err)
+	}
 	return target, nil
 }
 

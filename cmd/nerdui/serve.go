@@ -299,6 +299,12 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 		Git: st.Read(), GitDir: gitDir,
 	}
 	gitStacks := &gitstacks.Service{Dir: gitDir, Store: st.Write(), Stacks: stackService}
+	// Files of stacks written under a 0077 umask before #387 become readable by containers.
+	for _, dir := range []string{stackService.Dir, gitDir} {
+		if err := stacks.ShareAll(dir); err != nil {
+			logger.Warn("stacks: make files readable by containers", "dir", dir, "error", err)
+		}
+	}
 	gitAuto := &gitstacks.Auto{
 		Service: gitStacks, Environments: envs, Jobs: jobManager, Notify: notifier.Notify, Logger: logger, Base: checkCtx,
 	}

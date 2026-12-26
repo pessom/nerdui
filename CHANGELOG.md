@@ -7,6 +7,14 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Fixed
+
+- Files of Git and managed stacks were readable by root only under the systemd unit's
+  `UMask=0077`, so containers running as another user (Grafana, for example) could not read the
+  configuration files mounted from the stack (#387). Stack directories and files are now
+  readable by others, except `.env` files and Git's data; the stacks and Git directories stay
+  private to root. Existing stacks are fixed when nerdui starts.
+
 ## [0.7.0] - 2026-12-26
 
 Fourth stable release: fleets of hosts, GitOps, security and automation. It contains everything
