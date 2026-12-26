@@ -31,7 +31,7 @@ func TestStackFiles(t *testing.T) {
 		t.Errorf("unknown file: %v", err)
 	}
 
-	// Saving keeps the previous content as .bak and the file's permissions.
+	// Saving keeps the previous content as .bak; the file stays readable by containers (#387).
 	saved, err := WriteFile(def, FileCompose, []byte("v2"), f.Version)
 	if err != nil || saved.Version != Version([]byte("v2")) {
 		t.Fatalf("write: %+v %v", saved, err)
@@ -39,7 +39,7 @@ func TestStackFiles(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "compose.yaml.bak")); string(b) != "v1" {
 		t.Errorf("backup %q", b)
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, "compose.yaml")); fi.Mode().Perm() != 0o640 {
+	if fi, _ := os.Stat(filepath.Join(dir, "compose.yaml")); fi.Mode().Perm() != 0o644 {
 		t.Errorf("mode %v", fi.Mode())
 	}
 	// A stale version is a conflict and changes nothing.

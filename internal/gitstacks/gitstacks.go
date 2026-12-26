@@ -268,6 +268,11 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (stacks.Definit
 	if err := os.Rename(work, target); err != nil {
 		return stacks.Definition{}, fmt.Errorf("move into %s: %w", target, err)
 	}
+	// Containers often read the files as another user (#387).
+	if err := stacks.ShareFiles(target); err != nil {
+		_ = os.RemoveAll(target)
+		return stacks.Definition{}, fmt.Errorf("share %s: %w", target, err)
+	}
 	now := s.now().UnixMilli()
 	row := db.CreateGitStackParams{
 		Name: req.Name, Url: req.URL, Ref: req.Ref, FullRef: fullRef, ComposePath: composePath,
@@ -333,6 +338,9 @@ func (s *Service) Pull(ctx context.Context, name string) (before, after gitrepo.
 	before, after, err = gitrepo.Update(ctx, clone, row.FullRef, o)
 	if err != nil {
 		return before, after, def, err
+	}
+	if err := stacks.ShareFiles(clone); err != nil {
+		return before, after, def, fmt.Errorf("share %s: %w", clone, err)
 	}
 	if _, err := composeIn(clone, row.ComposePath); err != nil {
 		return before, after, def, fmt.Errorf("%w: after pulling %s: %w", errdefs.ErrFailedPrecondition, Short(after.Hash), err)
