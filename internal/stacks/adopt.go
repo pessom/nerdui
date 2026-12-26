@@ -203,7 +203,12 @@ func (s *Service) copyProject(dir, name string, files []string) (string, error) 
 	if s.Dir == "" {
 		return "", fmt.Errorf("%w: no stacks directory", errdefs.ErrFailedPrecondition)
 	}
-	target := filepath.Join(s.Dir, name)
+	// The name is a validated stack name; within also keeps the target inside the stacks
+	// directory.
+	target, err := within(s.Dir, name)
+	if err != nil {
+		return "", err
+	}
 	if _, err := os.Lstat(target); err == nil {
 		return "", fmt.Errorf("%w: %s exists already", errdefs.ErrAlreadyExists, target)
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -223,7 +228,7 @@ func (s *Service) copyProject(dir, name string, files []string) (string, error) 
 	if _, err := os.Stat(filepath.Join(dir, ".env")); err == nil {
 		rels = append(rels, ".env")
 	}
-	tmp, err := os.MkdirTemp(s.Dir, ".adopt-"+name+"-")
+	tmp, err := os.MkdirTemp(s.Dir, ".adopt-"+filepath.Base(target)+"-")
 	if err != nil {
 		return "", err
 	}
