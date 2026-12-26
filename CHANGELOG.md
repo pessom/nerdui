@@ -7,6 +7,10 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-26
+
+Bug-fix release of 0.7.
+
 ### Fixed
 
 - Files of Git and managed stacks were readable by root only under the systemd unit's
@@ -1081,7 +1085,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/pessom/nerdui/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/pessom/nerdui/compare/v0.3.0...v0.7.0
 [0.7.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.6.0-rc.1...v0.7.0-rc.1
 [0.6.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.5.0-rc.1...v0.6.0-rc.1
