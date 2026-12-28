@@ -7,6 +7,22 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+## [0.8.0-rc.1] - 2026-12-28
+
+First release candidate of 0.8: nerdui runs as a container that manages the host, now the first
+installation method (#145, ADR-0084). The binary with systemd stays supported; no database
+migrations.
+
+### Upgrade notes
+
+- To move from the binary to the container, follow "From the binary to the container" in
+  `docs/deployment.md` (Container section): both use `/var/lib/nerdui`.
+- If you started the earlier experimental container with `deploy/docker/compose.yaml`, check
+  that `/opt/cni/bin` on the host is not an empty directory it created: on a nerdctl-full host
+  it hides the CNI plugins from nerdctl.
+- The container image of a release candidate is tagged `<version>-nerdctl2.3` or
+  `<version>-nerdctl2.4` only; `latest` follows stable releases.
+
 ### Added
 
 - nerdui runs as a container that manages the host, started with
@@ -1102,7 +1118,8 @@ First preview release: manage containers on one Linux host with containerd and n
 - Every user is an administrator; roles are planned (#78).
 - The container image is experimental (#145); install the binary with systemd.
 
-[Unreleased]: https://github.com/pessom/nerdui/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/pessom/nerdui/compare/v0.8.0-rc.1...HEAD
+[0.8.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.7.1...v0.8.0-rc.1
 [0.7.1]: https://github.com/pessom/nerdui/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/pessom/nerdui/compare/v0.3.0...v0.7.0
 [0.7.0-rc.1]: https://github.com/pessom/nerdui/compare/v0.6.0-rc.1...v0.7.0-rc.1
