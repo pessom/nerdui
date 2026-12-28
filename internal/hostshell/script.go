@@ -9,12 +9,26 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"os/exec"
 	"os/user"
 	"syscall"
 	"time"
+
+	"github.com/pessom/nerdui/internal/hostroot"
 )
+
+// account is the name and home of nerdui's user (root in production); the home is "/" when
+// the host has no such directory.
+func account() (name, home string) {
+	name, home = "root", "/"
+	if u, err := user.Current(); err == nil {
+		name = u.Username
+		if fi, err := hostroot.Stat(u.HomeDir); err == nil && fi.IsDir() {
+			home = u.HomeDir
+		}
+	}
+	return name, home
+}
 
 // RunScript runs script with /bin/sh -c on the host (#105, ADR-0071), as nerdui's user (root
 // in production), in its home with a minimal environment, and writes its output to out. It
@@ -26,13 +40,8 @@ func RunScript(ctx context.Context, script string, out io.Writer) (int, error) {
 	cmd.Stdout, cmd.Stderr = out, out
 	// A process that left the group (a daemon) must not keep the run open through the output.
 	cmd.WaitDelay = 5 * time.Second
-	name, home := "root", "/"
-	if u, err := user.Current(); err == nil {
-		name = u.Username
-		if fi, err := os.Stat(u.HomeDir); err == nil && fi.IsDir() {
-			home = u.HomeDir
-		}
-	}
+	hostroot.Apply(cmd) // in a container, the host's shell and files (#145)
+	name, home := account()
 	cmd.Dir = home
 	cmd.Env = []string{
 		"HOME=" + home, "USER=" + name, "LOGNAME=" + name, "SHELL=/bin/sh",

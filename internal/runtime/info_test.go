@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/pessom/nerdui/internal/hostroot"
 )
 
 func TestParseRuncVersion(t *testing.T) {
@@ -75,5 +77,26 @@ func TestProbeComponentMissing(t *testing.T) {
 	c := probeComponent(context.Background(), "runc", "nerdui-no-such-binary", parseRuncVersion)
 	if c.Version != "" || !strings.Contains(c.Error, "not found") {
 		t.Errorf("got %+v", c)
+	}
+}
+
+func TestHostOSName(t *testing.T) {
+	if got := hostOSName(); got != "" {
+		t.Fatalf("on the host: %q", got)
+	}
+	root := t.TempDir()
+	hostroot.Set(root)
+	t.Cleanup(func() { hostroot.Set("") })
+	if got := hostOSName(); got != "" {
+		t.Fatalf("no os-release: %q", got)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "usr/lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "usr/lib/os-release"), []byte("NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 26.04 LTS\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := hostOSName(); got != "Ubuntu 26.04 LTS" {
+		t.Fatalf("hostOSName = %q", got)
 	}
 }

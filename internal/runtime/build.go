@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/containerd/errdefs"
+
+	"github.com/pessom/nerdui/internal/hostroot"
 )
 
 // BuildOptions are the options of an image build (#45, ADR-0061).
@@ -164,14 +166,14 @@ func buildkitCandidates(namespace string) []string {
 // BuilderStatus reports whether a BuildKit daemon answers for namespace, the way
 // `nerdctl build` looks for one.
 func (ci clientImages) BuilderStatus(ctx context.Context, namespace string) BuilderStatus {
-	buildctl, err := exec.LookPath("buildctl")
+	buildctl, err := hostroot.LookPath("buildctl")
 	if err != nil {
 		return BuilderStatus{Error: "buildctl is not installed: building images needs BuildKit (buildctl and buildkitd)"}
 	}
 	var last string
 	for _, host := range buildkitCandidates(namespace) {
 		pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		out, err := exec.CommandContext(pctx, buildctl, "--addr="+host, "debug", "workers").CombinedOutput() //nolint:gosec // G204: fixed arguments
+		out, err := hostCommand(pctx, buildctl, "--addr="+host, "debug", "workers").CombinedOutput() //nolint:gosec // G204: fixed arguments
 		cancel()
 		if err == nil {
 			return BuilderStatus{Available: true, Host: host}

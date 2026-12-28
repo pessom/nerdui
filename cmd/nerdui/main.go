@@ -10,15 +10,30 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"slices"
 	"syscall"
 
 	"github.com/spf13/cobra"
 
 	"github.com/pessom/nerdui/internal/config"
+	"github.com/pessom/nerdui/internal/hostroot"
 	"github.com/pessom/nerdui/internal/version"
 )
 
 func main() {
+	// In the image, host programs nerdctl runs and sh are links to nerdui (#145, ADR-0084).
+	if name := filepath.Base(os.Args[0]); slices.Contains(hostroot.Programs, name) {
+		hostroot.Set(os.Getenv(hostroot.EnvName))
+		err := hostroot.Exec(name, os.Args[1:])
+		fmt.Fprintf(os.Stderr, "nerdui: run the host's %s (%s=%q): %v\n", name, hostroot.EnvName, hostroot.Dir(), err)
+		os.Exit(127)
+	} else if name == "sh" {
+		// nerdctl runs healthchecks with sh -c: a plain command runs.
+		err := runShell(os.Args[1:])
+		fmt.Fprintln(os.Stderr, "sh:", err)
+		os.Exit(127)
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "nerdui:", err)
 		os.Exit(1)

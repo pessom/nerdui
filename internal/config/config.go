@@ -87,6 +87,9 @@ type Config struct {
 	// EnableHostShell lets users with host:exec open a root shell on this host (#67,
 	// ADR-0065). Off by default.
 	EnableHostShell bool
+	// HostRoot is where the host's root filesystem is visible when nerdui runs in a container,
+	// /proc/1/root with --pid=host (#145, ADR-0084); empty when it runs on the host.
+	HostRoot string
 	// NoLocalEnvironment runs the server without the local environment: it manages remote
 	// environments through agents only and needs no containerd (ADR-0062).
 	NoLocalEnvironment bool
@@ -165,6 +168,9 @@ func (c Config) Validate() error {
 		if !filepath.IsAbs(d) {
 			errs = append(errs, fmt.Errorf("--stacks-scan-dirs entry %q must be an absolute path", d))
 		}
+	}
+	if c.HostRoot != "" && !filepath.IsAbs(c.HostRoot) {
+		errs = append(errs, fmt.Errorf("--host-root %q must be an absolute path", c.HostRoot))
 	}
 	if c.NerdctlPath == "" {
 		errs = append(errs, errors.New("--nerdctl-path must not be empty"))

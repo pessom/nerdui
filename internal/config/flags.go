@@ -49,6 +49,7 @@ func BindServeFlags(fs *pflag.FlagSet, c *Config) {
 	str(&c.ScannerImage, "scanner-image", "Trivy image for vulnerability scans, e.g. a mirror (default: the pinned aquasec/trivy)")
 	fs.BoolVar(&c.EnableHostShell, "enable-host-shell", c.EnableHostShell,
 		"let users with the host:exec permission open a root shell on this host (env "+EnvName("enable-host-shell")+")")
+	str(&c.HostRoot, "host-root", "where the host's root filesystem is visible when nerdui runs in a container, e.g. /proc/1/root with --pid=host; host programs run chrooted there (set by the image)")
 	fs.BoolVar(&c.NoLocalEnvironment, "no-local-environment", c.NoLocalEnvironment,
 		"manage remote environments only: no local environment, no containerd needed (env "+EnvName("no-local-environment")+")")
 	fs.StringSliceVar(&c.TrustedProxies, "trusted-proxies", c.TrustedProxies,

@@ -232,3 +232,29 @@ jobs:
       - name: nerdui logs
         if: always()
         run: sudo journalctl -u nerdui --no-pager | tail -50 || true
+      # The release image of this build (Dockerfile.goreleaser, from the binary above) started
+      # with deploy/docker/compose.yaml and checked end to end (#145, ADR-0084).
+      - name: Container image (deploy/docker/compose.yaml)
+        run: |
+          cni_before=$(ls -d /opt/cni/bin 2>/dev/null || true)
+          sudo systemctl disable --now nerdui
+          sudo rm -rf /var/lib/nerdui
+          sudo install -d -m 700 /var/lib/nerdui
+          sudo systemctl start buildkit
+          ctx=$(mktemp -d)
+          mkdir -p "$ctx/linux/$(dpkg --print-architecture)"
+          cp /tmp/nerdui "$ctx/linux/$(dpkg --print-architecture)/nerdui"
+          # third_party (license texts) is made by `make licenses` for releases only.
+          cp -R LICENSE NOTICE Dockerfile.goreleaser "$ctx/" && mkdir "$ctx/third_party"
+          sudo nerdctl build -q -f "$ctx/Dockerfile.goreleaser" -t ghcr.io/pessom/nerdui:ci "$ctx"
+          printf 'services:\n  nerdui:\n    environment:\n      NERDUI_ENABLE_HOST_SHELL: "true"\n' > /tmp/compose.ci.yaml
+          sudo NERDUI_TAG=ci nerdctl compose -f deploy/docker/compose.yaml -f /tmp/compose.ci.yaml up -d
+          for _ in $(seq 1 30); do sudo nerdctl logs nerdui 2>&1 | grep -q '"setup_token"' && break; sleep 1; done
+          sudo nerdctl logs nerdui 2>&1 | grep -q '"running in a container"'
+          sudo scripts/container-e2e.sh
+          # A bind mount creates missing host paths: the compose file must not add CNI plugin
+          # directories that hide those of nerdctl-full.
+          test "$(ls -d /opt/cni/bin 2>/dev/null || true)" = "$cni_before"
+      - name: nerdui container logs
+        if: always()
+        run: sudo nerdctl logs nerdui 2>&1 | tail -50 || true

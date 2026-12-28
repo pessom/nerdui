@@ -25,7 +25,80 @@
 - optional: BuildKit (`buildctl` and a running `buildkitd`, both in nerdctl-full:
   `systemctl enable --now buildkit`) to build images, see [Image builds](image-builds.md)
 
-## Binary with systemd (recommended)
+## Container
+
+nerdui runs as a container that manages the **host's** containerd, like Portainer does for
+Docker ([ADR-0084](adr/0084-container-mode.md)). The image is
+`ghcr.io/pessom/nerdui:<version>-nerdctl<minor>` (multi-arch, distroless, signed with cosign,
+SBOM attached), e.g. `0.8.0-nerdctl2.3`; `<version>` and `latest` are the build for the newest
+nerdctl, `latest-nerdctl<minor>` follows stable releases of each build. Use the tag of the host
+nerdctl's minor version.
+
+```bash
+VERSION=0.8.0
+NERDCTL=$(nerdctl --version | grep -oE '[0-9]+\.[0-9]+' | head -1)   # 2.4 or 2.3
+curl -fsSLO https://raw.githubusercontent.com/pessom/nerdui/v${VERSION}/deploy/docker/compose.yaml
+sudo install -d -m 0700 /var/lib/nerdui        # otherwise the bind mount creates it with 0755
+sudo NERDUI_TAG=${VERSION}-nerdctl${NERDCTL} nerdctl compose -f compose.yaml up -d
+sudo nerdctl logs nerdui 2>&1 | grep setup_token
+```
+
+Settings are `NERDUI_*` variables in the `environment` of
+[`compose.yaml`](../deploy/docker/compose.yaml); the UI listens on `127.0.0.1:9443` by default.
+Verify the image signature before running it — see
+[SECURITY.md](../SECURITY.md#verifying-releases).
+
+**What the container gets.** nerdui passes host paths to containerd and nerdctl, so these are
+mounted at the **same paths** as on the host:
+
+| Mount / option | Why |
+| --- | --- |
+| `/run/containerd` | containerd socket |
+| `/var/lib/containerd` | snapshots that nerdctl mounts |
+| `/var/lib/nerdctl` | nerdctl names, logs, volumes (its `data_root`) |
+| `/etc/cni`, `/var/lib/cni` | CNI network configs and IP addresses |
+| `/usr/local/bin/nerdctl` (ro) | the host nerdctl: containers record its path for their hooks and log driver ([ADR-0003](adr/0003-nerdctl-binary-runtime-dependency.md)) |
+| `/root/.docker` | registry logins shared with `nerdctl login` |
+| `/var/lib/nerdui` | nerdui database, TLS certificate, stacks; relative bind mounts of stacks resolve to it |
+| `--privileged`, `--net=host` | nerdctl networking and mounts, in the host network |
+| `--pid=host` | the host's root filesystem is `/proc/1/root` (below) |
+
+The rest of the host is used through `/proc/1/root`, without mounts: nerdctl reads the host's
+`/etc/nerdctl/nerdctl.toml`; nerdui links the host's CNI plugin directory (e.g.
+`/usr/local/libexec/cni` of nerdctl-full) and systemd's sockets into its container; the image's
+`buildctl`, `systemd-run`, `systemctl`, `journalctl`, `iptables*`, `ip6tables*` and
+`apparmor_parser` run the host's programs, and so do the host shell and host scripts. Image builds
+use the host's BuildKit.
+
+At start nerdui checks the mounts and stops with the list of missing ones (`nerdctl logs nerdui`).
+Do not mount paths the host does not have: a bind mount creates them, and an empty `/opt/cni/bin`,
+for one, hides the CNI plugins of nerdctl-full from nerdctl on the host.
+
+**Other hosts.** Adjust `compose.yaml` when the host differs from nerdctl-full on a usual
+distribution:
+
+- nerdctl elsewhere than `/usr/local/bin` (`command -v nerdctl`, e.g. `/usr/bin/nerdctl` of
+  a distribution package): mount it at its path.
+- `data_root` in `nerdctl.toml`, or containerd's `root`, elsewhere: mount those paths instead
+  of `/var/lib/nerdctl` and `/var/lib/containerd`.
+- `--stacks-dir` outside the data directory, `--stacks-scan-dirs` and directories of stacks
+  adopted in place: mount each at its path.
+- Without systemd there are no healthcheck timers, as with the nerdctl CLI.
+
+The image has no shell: its `sh` runs plain commands only, enough for the healthcheck of
+`compose.yaml` (nerdctl runs healthchecks with `sh -c`). For a shell on the host, turn on the host
+shell (`NERDUI_ENABLE_HOST_SHELL`).
+
+**Upgrade:** set the new `NERDUI_TAG` and run `nerdctl compose -f compose.yaml up -d` again; the
+database migrates at start. Restarting nerdui does not touch containers.
+
+**From the binary to the container:** both keep their data in `/var/lib/nerdui`. Stop and disable
+the service (`sudo systemctl disable --now nerdui`), then start the container.
+
+**Uninstall:** `sudo nerdctl compose -f compose.yaml down` and — to delete all nerdui data —
+`/var/lib/nerdui`.
+
+## Binary with systemd
 
 Release archives contain the binary and `deploy/systemd/` (unit and settings file). Archives
 are named `nerdui_<version>_nerdctl<minor>_linux_<arch>.tar.gz`; pick the nerdctl minor of the
@@ -66,60 +139,6 @@ the binary and — to delete all nerdui data — `/var/lib/nerdui`.
 
 One server can manage other hosts through nerdui agents, which connect to the server
 themselves. See [Remote environments](remote-environments.md).
-
-## Container image (experimental)
-
-> [!NOTE]
-> The container image is not yet tested end to end; making it a first-class installation method is
-> tracked in [#145](https://github.com/pessom/nerdui/issues/145). Use the binary with systemd.
-
-
-Image: `ghcr.io/pessom/nerdui:<version>-nerdctl<minor>` (multi-arch, distroless, signed with
-cosign, SBOM attached), e.g. `0.1.0-nerdctl2.3`; `<version>` and `latest` are the build for the
-newest nerdctl, `latest-nerdctl<minor>` follows stable releases of each build. Use the tag that
-matches the host nerdctl mounted into the container.
-
-nerdui inside a container manages the **host** containerd, so it needs host mounts and privileges:
-
-| Mount / option            | Why                                                  |
-| ------------------------- | ---------------------------------------------------- |
-| `/run/containerd`         | containerd socket                                     |
-| `/var/lib/containerd`     | snapshot and content paths referenced by containerd   |
-| `/var/lib/nerdctl`        | nerdctl names, logs, volumes, network configs         |
-| `/etc/cni`, `/opt/cni/bin`, `/var/lib/cni` | CNI configs, plugins, IPAM state     |
-| `/run/netns` (`rshared`)  | container network namespaces                          |
-| `/usr/local/bin/nerdctl` (same path as on host) | required: OCI hooks, log driver, compose ([ADR-0003](adr/0003-nerdctl-binary-runtime-dependency.md)) |
-| `/etc/nerdctl` (ro)       | nerdctl configuration (`nerdctl.toml`)                |
-| `/root/.docker`           | registry logins shared with `nerdctl login`           |
-| `/var/lib/nerdui`         | nerdui database, TLS certificate, stacks              |
-| `--privileged`            | CNI setup, mounts                                     |
-| `--net=host`, `--pid=host`| CNI and port forwarding operate in host namespaces    |
-
-Ready-to-use example: [`deploy/docker/compose.yaml`](../deploy/docker/compose.yaml).
-
-```bash
-sudo nerdctl compose -f deploy/docker/compose.yaml up -d
-```
-
-Equivalent `nerdctl run`:
-
-```bash
-sudo nerdctl run -d --name nerdui --restart unless-stopped \
-  --privileged --net host --pid host \
-  -e NERDUI_LISTEN=127.0.0.1:9443 \
-  -v /run/containerd:/run/containerd \
-  -v /var/lib/containerd:/var/lib/containerd \
-  -v /var/lib/nerdctl:/var/lib/nerdctl \
-  -v /opt/cni/bin:/opt/cni/bin:ro \
-  -v /etc/cni:/etc/cni \
-  -v /var/lib/cni:/var/lib/cni \
-  -v /run/netns:/run/netns:rshared \
-  -v /usr/local/bin/nerdctl:/usr/local/bin/nerdctl:ro \
-  -v /etc/nerdctl:/etc/nerdctl:ro \
-  -v /root/.docker:/root/.docker \
-  -v /var/lib/nerdui:/var/lib/nerdui \
-  ghcr.io/pessom/nerdui:latest
-```
 
 ## HTTPS and certificates
 
