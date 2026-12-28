@@ -77,6 +77,11 @@ func serveNerdui(ctx context.Context, cfg config.Config, logOut io.Writer, agent
 	logger := slog.New(slog.NewJSONHandler(logOut, &slog.HandlerOptions{Level: cfg.SlogLevel()}))
 	slog.SetDefault(logger)
 
+	// Before the data directory is created: in a container it must be the host's (#145).
+	if err := checkContainer(logger, cfg, agentState != nil || !cfg.NoLocalEnvironment); err != nil {
+		return err
+	}
+
 	insecure, err := cfg.EnsureDataDir()
 	if err != nil {
 		return err

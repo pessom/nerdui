@@ -92,3 +92,4 @@ We record significant architectural decisions as ADRs
 | 0081 | [Procedures](0081-procedures.md) | Accepted |
 | 0082 | [Action scripts](0082-action-scripts.md) | Accepted |
 | 0083 | [Sign-in with GitHub](0083-github-sign-in.md) | Accepted |
+| 0084 | [nerdui in a container](0084-container-mode.md) | Accepted |

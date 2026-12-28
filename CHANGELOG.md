@@ -7,6 +7,23 @@ Detailed per-release notes are generated from Conventional Commits on GitHub Rel
 
 ## [Unreleased]
 
+### Added
+
+- nerdui runs as a container that manages the host, started with
+  `deploy/docker/compose.yaml` — now the first installation method (#145, ADR-0084). In the
+  container nerdui uses the host's nerdctl configuration, CNI plugins, BuildKit, systemd
+  (healthcheck timers), iptables and AppArmor; the host shell and host scripts run on the host.
+  At start it checks the mounts and stops with the list of missing ones. CI starts the image of
+  every pull request with the compose file and checks it end to end.
+- `--host-root` (`NERDUI_HOST_ROOT`, set by the image): where the host's root filesystem is
+  visible, `/proc/1/root` with `--pid=host`.
+
+### Changed
+
+- `deploy/docker/compose.yaml` names the container `nerdui`, picks the image with `NERDUI_TAG`
+  and no longer mounts `/opt/cni/bin`, `/run/netns` and `/etc/nerdctl`: on a nerdctl-full host
+  the bind mount created an empty `/opt/cni/bin`, which hid the CNI plugins from nerdctl.
+
 ## [0.7.1] - 2026-12-26
 
 Bug-fix release of 0.7.

@@ -23,6 +23,8 @@ import (
 	"github.com/containerd/nerdctl/v2/pkg/config"
 	"github.com/containerd/nerdctl/v2/pkg/containerutil"
 	"github.com/containerd/nerdctl/v2/pkg/ocihook"
+
+	"github.com/pessom/nerdui/internal/hostroot"
 )
 
 // Action is a container lifecycle operation (#11, #12).
@@ -178,11 +180,17 @@ func (c *Client) nerdctlInvocation(cfg *config.Config) (string, []string) {
 	if p, err := exec.LookPath(cmd); err == nil {
 		cmd = p
 	}
-	return cmd, []string{
+	global := []string{
 		"--address=" + cfg.Address,
 		"--namespace=" + cfg.Namespace,
 		"--data-root=" + cfg.DataRoot,
 	}
+	if hostroot.Dir() != "" {
+		// In a container nerdctl would look for CNI plugins in the image (#145); the hooks it
+		// records run on the host with these paths.
+		global = append(global, "--cni-path="+cfg.CNIPath, "--cni-netconfpath="+cfg.CNINetConfPath)
+	}
+	return cmd, global
 }
 
 // actionTimeout bounds a single action; stop waits up to the container's stop timeout

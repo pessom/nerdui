@@ -1,16 +1,23 @@
 # Run nerdui as a container that manages the HOST containerd.
 #   sudo nerdctl compose -f deploy/docker/compose.yaml up -d
+# Pick the image built for the host nerdctl (`nerdctl --version`), e.g. for nerdctl 2.3:
+#   sudo NERDUI_TAG=latest-nerdctl2.3 nerdctl compose -f deploy/docker/compose.yaml up -d
+#
+# nerdui checks the mounts below at start and stops with the list of missing ones
+# (`nerdctl compose logs nerdui`).
 #
 # WARNING: this grants the container root-equivalent access to the host.
 # By default the UI is bound to localhost only; use an SSH tunnel or an
 # authenticating TLS reverse proxy for remote access.
+name: nerdui
 services:
   nerdui:
-    image: ghcr.io/pessom/nerdui:latest
+    container_name: nerdui # `nerdctl logs nerdui`
+    image: ghcr.io/pessom/nerdui:${NERDUI_TAG:-latest}
     restart: unless-stopped
     privileged: true # required by nerdctl networking (CNI) and mounts
     network_mode: host # CNI and port forwarding operate in the host netns
-    pid: host
+    pid: host # the host's root filesystem is /proc/1/root: host shell, scripts, systemd-run
     environment:
       NERDUI_LISTEN: "127.0.0.1:9443"
       NERDUI_NAMESPACE: "default"
@@ -23,23 +30,26 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+    # The same paths as on the host: nerdui passes them to containerd and nerdctl. buildctl,
+    # CNI plugins, systemd and /etc/nerdctl/nerdctl.toml of the host are used through
+    # /proc/1/root and need no mounts (ADR-0084). Do not mount paths the host does not have: a
+    # bind mount creates them, and an empty /opt/cni/bin, for one, hides the CNI plugins of
+    # nerdctl-full from nerdctl.
     volumes:
       # containerd API
       - /run/containerd:/run/containerd
       # containerd state (snapshots, content)
       - /var/lib/containerd:/var/lib/containerd
-      # nerdctl state: names, logs, volumes, network configs
+      # nerdctl state: names, logs, volumes
       - /var/lib/nerdctl:/var/lib/nerdctl
-      # CNI plugins, configs and IPAM state
-      - /opt/cni/bin:/opt/cni/bin:ro
+      # CNI network configs and IP addresses
       - /etc/cni:/etc/cni
       - /var/lib/cni:/var/lib/cni
-      - /run/netns:/run/netns:rshared
-      # host nerdctl binary — required (ADR-0003). Mount it at the SAME path as on the host:
-      # containers record this path for their OCI hooks and log driver.
+      # the host's nerdctl binary, at the SAME path as on the host (`command -v nerdctl`):
+      # containers record this path for their OCI hooks and log driver (ADR-0003)
       - /usr/local/bin/nerdctl:/usr/local/bin/nerdctl:ro
-      - /etc/nerdctl:/etc/nerdctl:ro
       # registry logins shared with `nerdctl login`
       - /root/.docker:/root/.docker
-      # nerdui data: database, TLS certificate, stacks (ADR-0004, ADR-0008)
+      # nerdui data: database, TLS certificate, stacks (ADR-0004, ADR-0008); stacks' relative
+      # bind mounts resolve to it
       - /var/lib/nerdui:/var/lib/nerdui

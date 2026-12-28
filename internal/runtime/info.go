@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,11 +16,12 @@ import (
 	"time"
 
 	"github.com/containerd/containerd/v2/pkg/namespaces"
-	"github.com/containerd/nerdctl/v2/pkg/buildkitutil"
 	"github.com/containerd/nerdctl/v2/pkg/infoutil"
 	"github.com/containerd/nerdctl/v2/pkg/logging"
 	"github.com/containerd/nerdctl/v2/pkg/rootlessutil"
 	"github.com/containerd/plugin"
+
+	"github.com/pessom/nerdui/internal/hostroot"
 )
 
 // Info describes the host and the container runtime of an environment (#66, ADR-0015).
@@ -167,6 +167,10 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 		Deprecations: []Deprecation{},
 		Plugins:      make([]Plugin, 0, len(plugins.Plugins)),
 	}
+	// In a container, os-release is the image's; the kernel, CPUs and memory are the host's.
+	if name := hostOSName(); name != "" {
+		info.OperatingSystem = name
+	}
 	for _, d := range server.Deprecations {
 		dep := Deprecation{ID: d.ID, Message: d.Message}
 		if d.LastOccurrence != nil {
@@ -194,14 +198,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 	var runc, buildctl Component
 	var wg sync.WaitGroup
 	wg.Go(func() { runc = probeComponent(ctx, "runc", "runc", parseRuncVersion) })
-	wg.Go(func() {
-		bin, err := buildkitutil.BuildctlBinary()
-		if err != nil {
-			buildctl = Component{Name: "buildctl", Error: "buildctl not found in PATH"}
-			return
-		}
-		buildctl = probeComponent(ctx, "buildctl", bin, parseBuildctlVersion)
-	})
+	wg.Go(func() { buildctl = probeComponent(ctx, "buildctl", "buildctl", parseBuildctlVersion) })
 	wg.Go(func() { info.CNI = probeCNI(ctx, cfg.CNIPath, cfg.CNINetConfPath) })
 	wg.Wait()
 	info.Components = []Component{containerd, runc, buildctl}
@@ -214,6 +211,26 @@ func pluginStatus(msg string) (status, detail string) {
 		return PluginSkip, msg
 	}
 	return PluginError, msg
+}
+
+// hostOSName is the PRETTY_NAME of the host's os-release when nerdui runs in a container
+// (#145); empty otherwise.
+func hostOSName() string {
+	if hostroot.Dir() == "" {
+		return ""
+	}
+	for _, p := range []string{"/etc/os-release", "/usr/lib/os-release"} {
+		b, err := os.ReadFile(hostroot.Path(p))
+		if err != nil {
+			continue
+		}
+		for line := range strings.Lines(string(b)) {
+			if v, ok := strings.CutPrefix(strings.TrimSpace(line), "PRETTY_NAME="); ok {
+				return strings.Trim(v, `"'`)
+			}
+		}
+	}
+	return ""
 }
 
 type versionParser func(out string) (version, commit string, ok bool)
@@ -237,11 +254,12 @@ func probeComponent(ctx context.Context, name, bin string, parse versionParser) 
 func runProbe(ctx context.Context, bin string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	path, err := exec.LookPath(bin)
+	// The host's binaries, also when nerdui runs in a container (#145).
+	path, err := hostroot.LookPath(bin)
 	if err != nil {
 		return "", fmt.Errorf("%s not found", bin)
 	}
-	out, err := exec.CommandContext(ctx, path, args...).Output() //nolint:gosec // G204: fixed host binaries
+	out, err := hostCommand(ctx, path, args...).Output()
 	if err != nil {
 		return "", fmt.Errorf("run %s %s: %w", filepath.Base(path), strings.Join(args, " "), err)
 	}
@@ -301,8 +319,8 @@ func probeCNI(ctx context.Context, dir, netConf string) CNIInfo {
 	}
 	pctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(pctx, filepath.Join(dir, "bridge")) //nolint:gosec // G204: CNI dir from nerdctl config
-	cmd.Env = []string{}                                           // no CNI_COMMAND: the plugin prints its about text
+	cmd := hostCommand(pctx, filepath.Join(dir, "bridge")) //nolint:gosec // G204: CNI dir from nerdctl config
+	cmd.Env = []string{}                                   // no CNI_COMMAND: the plugin prints its about text
 	out, err := cmd.CombinedOutput()
 	if m := cniAbout.FindStringSubmatch(string(out)); m != nil {
 		ci.Version = m[1]

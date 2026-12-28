@@ -13,19 +13,20 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/user"
 	"syscall"
 
 	"github.com/containerd/console"
+
+	"github.com/pessom/nerdui/internal/hostroot"
 )
 
 // TermSize is a terminal's size in characters.
 type TermSize struct{ Cols, Rows uint16 }
 
-// Command is the shell: bash as a login shell where it exists, otherwise sh.
+// Command is the shell of the host: bash as a login shell where it exists, otherwise sh.
 func Command() []string {
 	for _, sh := range []string{"/bin/bash", "/usr/bin/bash"} {
-		if _, err := os.Stat(sh); err == nil {
+		if _, err := hostroot.Stat(sh); err == nil {
 			return []string{sh, "-l"}
 		}
 	}
@@ -53,14 +54,7 @@ func Run(ctx context.Context, size TermSize, stdin io.Reader, out io.Writer, res
 	// Ending ctx kills the whole session: the shell and what it started.
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
-	// The home of nerdui's user (root in production).
-	name, home := "root", "/"
-	if u, err := user.Current(); err == nil {
-		name = u.Username
-		if fi, err := os.Stat(u.HomeDir); err == nil && fi.IsDir() {
-			home = u.HomeDir
-		}
-	}
+	name, home := account()
 	cmd.Dir = home
 	cmd.Env = []string{
 		"TERM=xterm-256color", "HOME=" + home, "USER=" + name, "LOGNAME=" + name, "SHELL=" + argv[0],
@@ -69,6 +63,7 @@ func Run(ctx context.Context, size TermSize, stdin io.Reader, out io.Writer, res
 	// A new session with the terminal as its controlling terminal, so the shell has job
 	// control and ^C reaches its foreground programs.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	hostroot.Apply(cmd) // in a container, the host's shell and files (#145)
 	if err := cmd.Start(); err != nil {
 		_ = slave.Close()
 		return -1, err

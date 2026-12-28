@@ -31,8 +31,20 @@ containers, images, networks and volumes managed from the UI stay fully compatib
 
 ## Quick start
 
-On a Linux host with containerd and nerdctl (e.g. `nerdctl-full`), install the binary and run it
-as a systemd service:
+On a Linux host with containerd and nerdctl (e.g. `nerdctl-full`), run nerdui as a container
+that manages the host:
+
+```bash
+VERSION=0.1.0
+NERDCTL=$(nerdctl --version | grep -oE '[0-9]+\.[0-9]+' | head -1)   # the host nerdctl: 2.4 or 2.3
+curl -fsSLO https://raw.githubusercontent.com/pessom/nerdui/v${VERSION}/deploy/docker/compose.yaml
+sudo install -d -m 0700 /var/lib/nerdui
+sudo NERDUI_TAG=${VERSION}-nerdctl${NERDCTL} nerdctl compose -f compose.yaml up -d
+sudo nerdctl logs nerdui 2>&1 | grep setup_token   # then open https://127.0.0.1:9443
+```
+
+The UI listens on localhost (`NERDUI_LISTEN` in `compose.yaml`): use an SSH tunnel or a reverse
+proxy. Or install the binary as a systemd service, without a container:
 
 ```bash
 VERSION=0.1.0 ARCH=$(dpkg --print-architecture)   # amd64 or arm64
@@ -46,10 +58,10 @@ sudo systemctl daemon-reload && sudo systemctl enable --now nerdui
 journalctl -u nerdui | grep setup_token   # then open https://<host>:9443
 ```
 
-Each release has one build per supported nerdctl minor version (2.4 and 2.3); use the one that
-matches the host's nerdctl, otherwise nerdui is read-only. Verify the signature first
-([SECURITY.md](SECURITY.md#verifying-releases)). Details, upgrades and the (experimental)
-container image: [docs/deployment.md](docs/deployment.md).
+Each release has one image and one archive per supported nerdctl minor version (2.4 and 2.3);
+use the one that matches the host's nerdctl, otherwise nerdui is read-only. Verify the signature
+first ([SECURITY.md](SECURITY.md#verifying-releases)). Details, mounts and upgrades:
+[docs/deployment.md](docs/deployment.md).
 
 ## First run
 
@@ -58,7 +70,7 @@ create the admin account — this prevents anyone else on your network from clai
 
 ```bash
 journalctl -u nerdui | grep setup_token        # binary as a service
-sudo nerdctl logs nerdui | grep setup_token    # container
+sudo nerdctl logs nerdui 2>&1 | grep setup_token  # container
 ```
 
 Lost the admin password? On the host: `sudo nerdui admin reset-password admin` (add
