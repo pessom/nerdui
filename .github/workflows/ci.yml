@@ -244,7 +244,8 @@ jobs:
           ctx=$(mktemp -d)
           mkdir -p "$ctx/linux/$(dpkg --print-architecture)"
           cp /tmp/nerdui "$ctx/linux/$(dpkg --print-architecture)/nerdui"
-          cp -R LICENSE NOTICE third_party Dockerfile.goreleaser "$ctx/"
+          # third_party (license texts) is made by `make licenses` for releases only.
+          cp -R LICENSE NOTICE Dockerfile.goreleaser "$ctx/" && mkdir "$ctx/third_party"
           sudo nerdctl build -q -f "$ctx/Dockerfile.goreleaser" -t ghcr.io/pessom/nerdui:ci "$ctx"
           printf 'services:\n  nerdui:\n    environment:\n      NERDUI_ENABLE_HOST_SHELL: "true"\n' > /tmp/compose.ci.yaml
           sudo NERDUI_TAG=ci nerdctl compose -f deploy/docker/compose.yaml -f /tmp/compose.ci.yaml up -d
