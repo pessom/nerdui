@@ -67,7 +67,7 @@ jobs:
         run: make sqlc-check
       - name: nerdctl build modfiles are up to date (ADR-0017)
         run: make modfiles-check
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           version: v2.15.0
       - run: go test -race -coverprofile=coverage.out ./...
