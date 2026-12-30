@@ -34,7 +34,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 # host's program (hostroot.Programs: healthcheck timers, builds, port forwarding, AppArmor,
 # journald), and sh runs the plain commands of healthchecks (`sh -c "nerdui healthcheck"`).
 # distroless has no shell to make the links.
-FROM --platform=$BUILDPLATFORM busybox:1.37 AS links
+FROM --platform=$BUILDPLATFORM busybox:1.38 AS links
 RUN mkdir -p /links/sbin /links/bin && \
     for p in systemd-run systemctl journalctl buildctl \
         iptables iptables-save iptables-restore ip6tables ip6tables-save ip6tables-restore \
